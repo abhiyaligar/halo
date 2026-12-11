@@ -28,29 +28,27 @@ DIFFICULTY_ORDER = ("easy", "mid", "hard", "insane")
 
 
 def load_scenarios() -> tuple[list[str], dict[str, dict]]:
-    """Import scenario catalog from snapshot/fault_generator.py."""
-    import importlib.util
+    """Import frozen eval catalog from gym/faults/eval/."""
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    from faults import SCENARIOS as _SCENARIOS
+    from faults import difficulty_counts, scenario_ids
 
-    path = SNAPSHOT_DIR / "fault_generator.py"
-    spec = importlib.util.spec_from_file_location("halo_fault_generator", path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"cannot load scenarios from {path}")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    ids = list(mod.scenario_ids())
+    ids = list(scenario_ids(catalog="eval"))
     meta = {
         sid: {
-            "difficulty": mod.SCENARIOS[sid]["difficulty"],
-            "summary": mod.SCENARIOS[sid]["summary"],
+            "difficulty": _SCENARIOS[sid]["difficulty"],
+            "summary": _SCENARIOS[sid]["summary"],
             "reveal_fault": False,
+            "set": _SCENARIOS[sid].get("set", "eval"),
         }
         for sid in ids
     }
-    counts = mod.difficulty_counts()
+    counts = difficulty_counts(catalog="eval")
     if counts.get("easy") != 5 or counts.get("mid") != 10 or counts.get("hard") != 10 or counts.get("insane") != 5:
-        raise RuntimeError(f"scenario distribution must be 5/10/10/5, got {counts}")
+        raise RuntimeError(f"eval distribution must be 5/10/10/5, got {counts}")
     if len(ids) != 30:
-        raise RuntimeError(f"expected 30 scenarios, got {len(ids)}")
+        raise RuntimeError(f"expected 30 eval scenarios, got {len(ids)}")
     return ids, meta
 
 
@@ -554,7 +552,7 @@ def append_sft_trace(payload: dict) -> None:
 
 
 def sync_agent_scripts(sandbox) -> None:
-    """Push latest host scripts into the sandbox so mode 2/3 pick up fixes without a full snapshot rebuild."""
+    """Push latest host scripts + faults package into the sandbox (no full snapshot rebuild)."""
     mapping = {
         SNAPSHOT_DIR / "fault_generator.py": "/opt/halo/fault_generator.py",
         SNAPSHOT_DIR / "sandbox_agent.py": "/opt/halo/sandbox_agent.py",
@@ -567,6 +565,24 @@ def sync_agent_scripts(sandbox) -> None:
             raise FileNotFoundError(local)
         sandbox.fs.upload_file(str(local), remote)
         print(f"  uploaded {local.name} -> {remote}")
+
+    faults_root = ROOT / "faults"
+    if not faults_root.is_dir():
+        raise FileNotFoundError(faults_root)
+    _exec(
+        sandbox,
+        "mkdir -p /opt/halo/faults/eval /opt/halo/faults/gym /opt/halo/faults/utils",
+        timeout=60,
+    )
+    uploaded = 0
+    for path in sorted(faults_root.rglob("*")):
+        if not path.is_file() or path.suffix != ".py":
+            continue
+        rel = path.relative_to(ROOT).as_posix()
+        remote = f"/opt/halo/{rel}"
+        sandbox.fs.upload_file(str(path), remote)
+        uploaded += 1
+    print(f"  uploaded faults package ({uploaded} files) -> /opt/halo/faults/")
     _exec(sandbox, "chmod +x /opt/halo/start_k8s.sh", timeout=60)
 
 

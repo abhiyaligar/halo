@@ -2,7 +2,8 @@ FROM ubuntu:22.04
 
 ENV DEBIAN_FRONTEND=noninteractive \
     KUBECONFIG=/etc/rancher/k3s/k3s.yaml \
-    PATH="/usr/local/bin:${PATH}"
+    PATH="/usr/local/bin:${PATH}" \
+    PYTHONPATH=/opt/halo
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
         curl \
@@ -40,9 +41,12 @@ RUN set -eux; \
 
 WORKDIR /opt/halo
 
-COPY fault_generator.py /opt/halo/fault_generator.py
-COPY start_k8s.sh /opt/halo/start_k8s.sh
-COPY sandbox_agent.py /opt/halo/sandbox_agent.py
+# Independent fault package (utils + eval set + empty train gym).
+COPY faults /opt/halo/faults
+COPY snapshot/fault_generator.py /opt/halo/fault_generator.py
+COPY snapshot/start_k8s.sh /opt/halo/start_k8s.sh
+COPY snapshot/sandbox_agent.py /opt/halo/sandbox_agent.py
+COPY snapshot/suite_runner.py /opt/halo/suite_runner.py
 
 RUN chmod +x /opt/halo/start_k8s.sh \
     && ln -sf /usr/bin/python3 /usr/local/bin/python

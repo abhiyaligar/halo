@@ -17,14 +17,14 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 SNAPSHOT_NAME = "k8s-halo-base"
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parent  # .../gym/snapshot
+GYM_ROOT = HERE.parent  # .../gym — Docker build context (faults/ + snapshot/)
 
 
 def main() -> int:
-    # Host .env lives in gym/ (HERE.parent); optional Halo root .env further up.
-    root = HERE.parent
-    load_dotenv(root / ".env")
-    load_dotenv(root.parent.parent / ".env", override=False)
+    # Host .env lives in gym/; optional Halo root .env further up.
+    load_dotenv(GYM_ROOT / ".env")
+    load_dotenv(GYM_ROOT.parent.parent / ".env", override=False)
 
     api_key = (os.environ.get("DAYTONA_API_KEY") or "").strip()
     if not api_key:
@@ -41,11 +41,12 @@ def main() -> int:
             'Required extra: daytona[v0-sdk]>=2,<3'
         ) from exc
 
-    dockerfile = HERE / "Dockerfile"
+    dockerfile = GYM_ROOT / "Dockerfile"
     if not dockerfile.is_file():
         print(f"Dockerfile not found: {dockerfile}", file=sys.stderr)
         return 1
 
+    # Context must be gym/ so COPY faults/ and COPY snapshot/... both work.
     image = Image.from_dockerfile(str(dockerfile))
     resources = Resources(cpu=2, memory=4, disk=10)
 
