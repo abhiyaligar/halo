@@ -41,16 +41,26 @@ def _write_status(**fields: Any) -> None:
 
 
 def _run_fault_local(fault: str) -> str:
-    """Reset/apply/wait/inject in-process (no Daytona proxy). Returns deployment UID."""
+    """Reset/apply/wait/inject in-process (no Daytona proxy). Returns deployment UID.
+
+    Always re-applies the prod-app baseline before inject — start_k8s.sh alone
+    only brings the node up, not the web-api Deployment/Service.
+
+    Hard-checks that the inject actually breaks pod health and HTTP hosting
+    before the agent is allowed to start.
+    """
     fg.reset_namespace()
     fg.apply_yaml(fg.baseline_manifest())
     fg.wait_for_ready(timeout_s=180)
     uid = fg.deployment_uid()
+    if not uid:
+        raise RuntimeError(f"baseline applied but deployment UID missing for {fault}")
     inject = fg.SCENARIOS[fault]["inject"]
     inject()
-    time.sleep(5)
-    return uid
+    from faults.utils.baseline import assert_inject_broken
 
+    assert_inject_broken(scenario_id=fault)
+    return uid
 
 def _run_agent(
     *,
@@ -95,7 +105,27 @@ def run_suite(*, faults: list[str], agent_mode: str) -> dict[str, Any]:
     _write_status(state="running", total=len(faults), completed=0, current=None)
     _log(f"suite start mode={agent_mode} episodes={len(faults)} reveal=false")
 
+    stopped_credits = False
+    skipped: list[str] = []
+
     for idx, fault in enumerate(faults, start=1):
+        if stopped_credits:
+            skipped.append(fault)
+            row = {
+                "fault_family": fault,
+                "difficulty": fg.SCENARIOS[fault]["difficulty"],
+                "reveal_fault": False,
+                "success": False,
+                "reward": 0.0,
+                "error": "skipped: LLM credits/quota exhausted earlier in suite",
+                "credit_exhausted": True,
+                "skipped": True,
+            }
+            results.append(row)
+            with PROGRESS_PATH.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+            continue
+
         difficulty = fg.SCENARIOS[fault]["difficulty"]
         _write_status(
             state="running",
@@ -127,6 +157,7 @@ def run_suite(*, faults: list[str], agent_mode: str) -> dict[str, Any]:
                     "session_id": payload.get("session_id"),
                     "error": payload.get("error"),
                     "verifier": payload.get("verifier"),
+                    "credit_exhausted": bool(payload.get("credit_exhausted")),
                 }
             )
             episode_path = SUITE_DIR / f"episode_{fault}.json"
@@ -135,9 +166,34 @@ def run_suite(*, faults: list[str], agent_mode: str) -> dict[str, Any]:
                 f"done {fault}: success={row['success']} reward={row.get('reward')} "
                 f"turns={row.get('turns')}"
             )
-        except Exception as exc:  # noqa: BLE001 — continue remaining scenarios
-            row.update({"success": False, "reward": 0.0, "error": str(exc)})
+            if row.get("credit_exhausted") or (
+                isinstance(row.get("error"), str)
+                and "credit" in row["error"].lower()
+                and ("quota" in row["error"].lower() or "exhaust" in row["error"].lower())
+            ):
+                stopped_credits = True
+                _log(f"CREDIT EXHAUSTED after {fault} — skipping remaining faults")
+                print("HALO_CREDIT_EXHAUSTED=1", flush=True)
+        except Exception as exc:  # noqa: BLE001 — continue remaining scenarios unless credits
+            err = str(exc)
+            row.update({"success": False, "reward": 0.0, "error": err})
             _log(f"FAILED {fault}: {exc}")
+            low = err.lower()
+            if any(
+                n in low
+                for n in (
+                    "insufficient_quota",
+                    "insufficient_funds",
+                    "credit",
+                    "quota exceeded",
+                    "billing",
+                    "payment required",
+                )
+            ) and any(n in low for n in ("quota", "credit", "billing", "balance", "fund", "exhaust")):
+                row["credit_exhausted"] = True
+                stopped_credits = True
+                _log(f"CREDIT EXHAUSTED after {fault} — skipping remaining faults")
+                print("HALO_CREDIT_EXHAUSTED=1", flush=True)
         results.append(row)
         with PROGRESS_PATH.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(row, ensure_ascii=False) + "\n")
@@ -149,11 +205,24 @@ def run_suite(*, faults: list[str], agent_mode: str) -> dict[str, Any]:
         "episodes": len(results),
         "passed": passed,
         "failed": len(results) - passed,
+        "credit_exhausted": stopped_credits,
+        "skipped_after_credits": skipped,
         "results": results,
     }
     REPORT_PATH.write_text(json.dumps(report, indent=2), encoding="utf-8")
-    _write_status(state="done", total=len(faults), completed=len(results), current=None, report=str(REPORT_PATH))
-    _log(f"suite complete passed={passed}/{len(results)} report={REPORT_PATH}")
+    final_state = "stopped_credits" if stopped_credits else "done"
+    _write_status(
+        state=final_state,
+        total=len(faults),
+        completed=len(results),
+        current=None,
+        report=str(REPORT_PATH),
+        credit_exhausted=stopped_credits,
+    )
+    _log(
+        f"suite complete state={final_state} passed={passed}/{len(results)} "
+        f"report={REPORT_PATH}"
+    )
     print(f"HALO_SUITE_RESULT={json.dumps(report)}", flush=True)
     return report
 

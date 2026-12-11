@@ -1,4 +1,4 @@
-"""Train gym fault set (empty — add one module per fault later)."""
+"""Train gym fault set (one module per inject)."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ def _load() -> None:
             continue
         SCENARIOS[scen["id"]] = {
             "difficulty": scen["difficulty"],
-            "summary": scen["summary"],
+            "summary": scen["summary"],  # host/logging only — never shown to the agent
             "inject": scen["inject"],
             "set": scen.get("set", "gym"),
         }

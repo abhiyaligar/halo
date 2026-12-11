@@ -4,10 +4,13 @@
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import os
 import re
 import sys
+import tarfile
+import tempfile
 import time
 from pathlib import Path
 
@@ -27,32 +30,41 @@ DEFAULT_BASE_URL = "https://openrouter.ai/api/v1"
 DIFFICULTY_ORDER = ("easy", "mid", "hard", "insane")
 
 
-def load_scenarios() -> tuple[list[str], dict[str, dict]]:
-    """Import frozen eval catalog from gym/faults/eval/."""
+def load_scenarios(catalog: str = "eval") -> tuple[list[str], dict[str, dict]]:
+    """Import fault catalog: eval (frozen 30) or gym (teacher train set)."""
     if str(ROOT) not in sys.path:
         sys.path.insert(0, str(ROOT))
     from faults import SCENARIOS as _SCENARIOS
     from faults import difficulty_counts, scenario_ids
 
-    ids = list(scenario_ids(catalog="eval"))
+    if catalog not in {"eval", "gym"}:
+        raise ValueError(f"unknown catalog: {catalog}")
+    ids = list(scenario_ids(catalog=catalog))
     meta = {
         sid: {
             "difficulty": _SCENARIOS[sid]["difficulty"],
             "summary": _SCENARIOS[sid]["summary"],
             "reveal_fault": False,
-            "set": _SCENARIOS[sid].get("set", "eval"),
+            "set": _SCENARIOS[sid].get("set", catalog),
         }
         for sid in ids
     }
-    counts = difficulty_counts(catalog="eval")
-    if counts.get("easy") != 5 or counts.get("mid") != 10 or counts.get("hard") != 10 or counts.get("insane") != 5:
-        raise RuntimeError(f"eval distribution must be 5/10/10/5, got {counts}")
-    if len(ids) != 30:
-        raise RuntimeError(f"expected 30 eval scenarios, got {len(ids)}")
+    counts = difficulty_counts(catalog=catalog)
+    if catalog == "eval":
+        if counts.get("easy") != 5 or counts.get("mid") != 10 or counts.get("hard") != 10 or counts.get("insane") != 5:
+            raise RuntimeError(f"eval distribution must be 5/10/10/5, got {counts}")
+        if len(ids) != 30:
+            raise RuntimeError(f"expected 30 eval scenarios, got {len(ids)}")
+    else:
+        if counts.get("mid") != 50 or counts.get("hard") != 50:
+            raise RuntimeError(f"gym distribution must be mid=50 hard=50, got {counts}")
+        if len(ids) != 100:
+            raise RuntimeError(f"expected 100 gym scenarios, got {len(ids)}")
     return ids, meta
 
 
-FAULT_FAMILIES, SCENARIO_META = load_scenarios()
+# Default to frozen eval; teacher runs switch to gym via --catalog / mode 3.
+FAULT_FAMILIES, SCENARIO_META = load_scenarios("eval")
 
 
 def load_agent_max_steps() -> int:
@@ -60,13 +72,13 @@ def load_agent_max_steps() -> int:
     text = (SNAPSHOT_DIR / "sandbox_agent.py").read_text(encoding="utf-8")
     match = re.search(r"^MAX_STEPS\s*=\s*(\d+)\s*$", text, re.MULTILINE)
     if not match:
-        return 250
+        return 400
     return int(match.group(1))
 
 
 MAX_STEPS = load_agent_max_steps()
 # Wall clock per episode (seconds). Step budget is MAX_STEPS; this stops hung LLM calls.
-EPISODE_WALL_SECONDS = min(MAX_STEPS * 40, 40 * 60)
+EPISODE_WALL_SECONDS = min(MAX_STEPS * 40, 80 * 60)
 AGENT_POLL_SECONDS = EPISODE_WALL_SECONDS + 5 * 60
 
 ENV_KEYS = (
@@ -106,14 +118,45 @@ def _confirm_override(key: str, current: str, *, secret: bool = False) -> str:
     return _prompt(f"New {key}", "", secret=secret)
 
 
-def load_or_prompt_env() -> dict[str, str]:
-    existing = {k: v for k, v in dotenv_values(ENV_PATH).items() if v} if ENV_PATH.exists() else {}
+def load_or_prompt_env(*, interactive: bool = True) -> dict[str, str]:
+    """Load gym/.env. With interactive=False (--yes), never prompt."""
+    from providers import merge_infra, read_dotenv, resolve_provider
+
+    existing = read_dotenv(ENV_PATH)
     # Migrate an older Baseten key if present.
     if "OPENROUTER_API_KEY" not in existing and existing.get("BASETEN_API_KEY"):
         existing["OPENROUTER_API_KEY"] = existing["BASETEN_API_KEY"]
     if existing.get("API_BASE_URL", "").startswith("https://inference.baseten.co"):
         existing["API_BASE_URL"] = DEFAULT_BASE_URL
-    values: dict[str, str] = {}
+
+    infra, missing_infra = merge_infra(existing, interactive=interactive)
+    values: dict[str, str] = dict(infra)
+
+    if not interactive:
+        # Default model stack from openrouter/.env MODEL_* unless caller overlays a provider.
+        try:
+            cfg = resolve_provider("openrouter", dotenv=existing)
+            values.update(cfg.as_model_values())
+        except SystemExit:
+            # Allow provider-only runs to fill model later via --openai/--mistral.
+            if existing.get("MODEL_NAME") and existing.get("API_BASE_URL") and (
+                existing.get("OPENROUTER_API_KEY") or existing.get("MODEL_API_KEY")
+            ):
+                values["MODEL_NAME"] = existing["MODEL_NAME"]
+                values["API_BASE_URL"] = existing["API_BASE_URL"]
+                key = existing.get("MODEL_API_KEY") or existing.get("OPENROUTER_API_KEY") or ""
+                values["MODEL_API_KEY"] = key
+                values["OPENROUTER_API_KEY"] = key
+                values["PROVIDER"] = "openrouter"
+            else:
+                # Infra-only; provider jobs will set model keys.
+                values.setdefault("MODEL_NAME", DEFAULT_MODEL)
+                values.setdefault("API_BASE_URL", DEFAULT_BASE_URL)
+                values.setdefault("MODEL_API_KEY", "")
+                values.setdefault("OPENROUTER_API_KEY", "")
+                values.setdefault("PROVIDER", "openrouter")
+        print(f"Loaded non-interactive env from {ENV_PATH}")
+        return values
 
     print("\n=== Model configuration ===")
     model = existing.get("MODEL_NAME", DEFAULT_MODEL)
@@ -135,33 +178,39 @@ def load_or_prompt_env() -> dict[str, str]:
     ):
         if key in existing and existing[key]:
             values[key] = _confirm_override(key, existing[key], secret=True)
+        elif key in values and values[key] and key != "OPENROUTER_API_KEY":
+            values[key] = _confirm_override(key, values[key], secret=True)
         else:
-            values[key] = _prompt(key, "", secret=True)
+            values[key] = _prompt(key, values.get(key, ""), secret=True)
         if not values[key]:
             raise SystemExit(f"{key} is required")
 
+    values["MODEL_API_KEY"] = values["OPENROUTER_API_KEY"]
+    values["PROVIDER"] = "openrouter"
+
     print("\n=== White Circle environment (Events API) ===")
-    env_id = existing.get("WHITECIRCLE_ENVIRONMENT_ID", "")
-    if env_id:
+    env_id = values.get("WHITECIRCLE_ENVIRONMENT_ID") or existing.get("WHITECIRCLE_ENVIRONMENT_ID", "")
+    if env_id and "WHITECIRCLE_ENVIRONMENT_ID" not in missing_infra:
         values["WHITECIRCLE_ENVIRONMENT_ID"] = _confirm_override("WHITECIRCLE_ENVIRONMENT_ID", env_id)
     else:
         values["WHITECIRCLE_ENVIRONMENT_ID"] = _prompt(
             "WHITECIRCLE_ENVIRONMENT_ID (required for WC event logging)",
-            "",
+            env_id,
         )
     if not values["WHITECIRCLE_ENVIRONMENT_ID"]:
         raise SystemExit("WHITECIRCLE_ENVIRONMENT_ID is required for White Circle logging")
 
-    region = existing.get("WHITECIRCLE_REGION", "us")
-    if "WHITECIRCLE_REGION" in existing:
-        values["WHITECIRCLE_REGION"] = _confirm_override("WHITECIRCLE_REGION", region)
-    else:
-        values["WHITECIRCLE_REGION"] = _prompt("WHITECIRCLE_REGION", "us") or "us"
+    region = values.get("WHITECIRCLE_REGION") or existing.get("WHITECIRCLE_REGION", "us")
+    values["WHITECIRCLE_REGION"] = _confirm_override("WHITECIRCLE_REGION", region) if region else (
+        _prompt("WHITECIRCLE_REGION", "us") or "us"
+    )
 
     ENV_PATH.parent.mkdir(parents=True, exist_ok=True)
     if not ENV_PATH.exists():
         ENV_PATH.write_text("", encoding="utf-8")
     for key, value in values.items():
+        if key in {"PROVIDER"}:
+            continue
         set_key(str(ENV_PATH), key, value)
         os.environ[key] = value
 
@@ -195,6 +244,78 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--mode",
         choices=("1", "2", "3"),
         help="1=build snapshot, 2=baseline suite, 3=teacher suite (skips interactive prompt)",
+    )
+    parser.add_argument(
+        "--smoke",
+        action="store_true",
+        help=(
+            "Quick dual-provider smoke: 2 parallel detached sandboxes (OpenAI + Mistral), "
+            "start k3s baseline, assert Ready + HTTP 200 (no fault / no LLM episode). "
+            "Requires OPENAI_* and MISTRAL_* in .env. Use --delete-sandbox to tear down after."
+        ),
+    )
+    parser.add_argument(
+        "--pilot",
+        action="store_true",
+        help=(
+            "Credit-safe pilot: teacher (--mode 3) on gym --hard, first N faults "
+            "(default 5), provider from --openai/--mistral (default openai), --detach. "
+            "Example: --pilot --yes   or   --pilot --pilot-count 5 --mistral --yes"
+        ),
+    )
+    parser.add_argument(
+        "--pilot-count",
+        type=int,
+        default=5,
+        help="With --pilot: number of hard faults to run (default 5)",
+    )
+    parser.add_argument(
+        "--full-split",
+        action="store_true",
+        help=(
+            "Full train split (teacher, gym, detach): 20 hard → OpenAI, "
+            "50 mid + remaining 30 hard (=80) → Mistral DeepSeek. "
+            "Uses OPENAI_* and MISTRAL_* from .env (model default deepseek-v4-1-flash-1017). "
+            "Optional --parallel-sandboxes N (recommend ≤15 for Mistral ~22 RPS)."
+        ),
+    )
+    parser.add_argument(
+        "--tui",
+        action="store_true",
+        help="Simple interactive control panel (smoke / pilot / status / fetch)",
+    )
+    parser.add_argument(
+        "--observe",
+        action="store_true",
+        help="Print CLI observability dashboard (sandboxes, progress, SFT, budgets)",
+    )
+    parser.add_argument(
+        "--observe-live",
+        action="store_true",
+        help="With --observe: probe all tracked Daytona sandboxes now",
+    )
+    parser.add_argument(
+        "--observe-watch",
+        type=int,
+        default=0,
+        metavar="SEC",
+        help="With --observe: refresh every SEC seconds (implies live probes)",
+    )
+    parser.add_argument(
+        "--catalog",
+        choices=("eval", "gym", "auto"),
+        default="auto",
+        help="Fault set: eval=frozen 30, gym=100 teacher faults, auto=eval for mode 2 / gym for mode 3",
+    )
+    parser.add_argument(
+        "--parallel-sandboxes",
+        type=int,
+        default=0,
+        help=(
+            "Split selected faults across N Daytona sandboxes with disjoint shards "
+            "(sandbox i never starts on the same first fault as sandbox j). "
+            "Example: --mode 3 --catalog gym --parallel-sandboxes 100 --detach"
+        ),
     )
     parser.add_argument(
         "--easy",
@@ -242,9 +363,25 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Print status of a detached suite (see last_detach.json or --sandbox-id)",
     )
     parser.add_argument(
+        "--status-parallel",
+        action="store_true",
+        help=(
+            "Probe ALL sandboxes from last_parallel_detach.json / last_provider_routes.json "
+            "and write gym/detached_parallel/STATUS_SUMMARY.json"
+        ),
+    )
+    parser.add_argument(
         "--fetch",
         action="store_true",
         help="Download detached suite report/episodes from the sandbox to this folder",
+    )
+    parser.add_argument(
+        "--fetch-parallel",
+        action="store_true",
+        help=(
+            "Download ALL sandboxes from last_parallel_detach.json / last_provider_routes.json "
+            "into gym/detached_parallel/ and merge teacher SFT traces"
+        ),
     )
     parser.add_argument(
         "--sandbox-id",
@@ -254,9 +391,25 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--delete-sandbox",
         action="store_true",
-        help="With --fetch/--status: delete the detached sandbox after reading it",
+        help="With --fetch/--fetch-parallel/--status: delete sandbox(es) after reading",
     )
+    from providers import add_provider_args
+
+    add_provider_args(parser)
     return parser.parse_args(argv)
+
+
+def resolve_catalog(args: argparse.Namespace, mode: str) -> str:
+    if args.catalog == "auto":
+        return "gym" if mode == "3" else "eval"
+    return args.catalog
+
+
+def apply_catalog(catalog: str) -> None:
+    """Swap module-level scenario tables for the chosen catalog."""
+    global FAULT_FAMILIES, SCENARIO_META
+    FAULT_FAMILIES, SCENARIO_META = load_scenarios(catalog)
+    print(f"Catalog={catalog} → {len(FAULT_FAMILIES)} scenarios")
 
 
 def select_faults(args: argparse.Namespace) -> list[str]:
@@ -281,6 +434,98 @@ def select_faults(args: argparse.Namespace) -> list[str]:
         f"→ {len(faults)} scenario(s): {', '.join(faults)}"
     )
     return faults
+
+
+def apply_pilot_defaults(args: argparse.Namespace) -> None:
+    """Mutate args for a small hard teacher pilot (credit-safe)."""
+    if not getattr(args, "pilot", False):
+        return
+    n = max(1, int(getattr(args, "pilot_count", 5) or 5))
+    args.mode = args.mode or "3"
+    if getattr(args, "catalog", "auto") == "auto":
+        args.catalog = "gym"
+    args.hard = True
+    args.easy = False
+    args.mid = False
+    args.insane = False
+    args.from_difficulty = None
+    args.only_difficulty = None
+    args.detach = True
+    args.yes = True
+    if not (args.openai or args.mistral or args.openrouter or args.route):
+        args.openai = True
+    args._pilot_count = n
+    prov = (
+        "openai"
+        if args.openai
+        else "mistral"
+        if args.mistral
+        else "openrouter/route"
+    )
+    print(f"PILOT: mode={args.mode} catalog={args.catalog} hard first {n} provider={prov} --detach")
+
+
+def apply_full_split_defaults(args: argparse.Namespace) -> None:
+    """20 hard OpenAI + 80 mid/hard Mistral teacher run."""
+    if not getattr(args, "full_split", False):
+        return
+    args.mode = "3"
+    args.catalog = "gym"
+    args.detach = True
+    args.yes = True
+    args.easy = False
+    args.mid = False
+    args.hard = False
+    args.insane = False
+    args.from_difficulty = None
+    args.only_difficulty = None
+    args.openai = False
+    args.mistral = False
+    args.openrouter = False
+    args.route = []
+    args._full_split = True
+    print(
+        "FULL-SPLIT: teacher gym — OpenAI 20 hard + Mistral DeepSeek 80 "
+        "(50 mid + 30 hard), --detach"
+    )
+
+
+def build_full_split_jobs(dotenv: dict[str, str]) -> list[dict]:
+    """OpenAI: hard[:20]; Mistral: all mid + hard[20:]."""
+    from providers import MISTRAL_DEEPSEEK_RPS, MISTRAL_RECOMMENDED_MAX_PARALLEL, resolve_provider
+
+
+    hard = [f for f in FAULT_FAMILIES if SCENARIO_META[f]["difficulty"] == "hard"]
+    mid = [f for f in FAULT_FAMILIES if SCENARIO_META[f]["difficulty"] == "mid"]
+    if len(hard) < 20:
+        raise SystemExit(f"full-split needs ≥20 hard faults; catalog has {len(hard)}")
+    openai_faults = hard[:20]
+    mistral_faults = mid + hard[20:]
+    print(
+        f"FULL-SPLIT faults: openai_hard={len(openai_faults)} "
+        f"mistral_mid={len(mid)} mistral_hard={len(hard[20:])} "
+        f"mistral_total={len(mistral_faults)}"
+    )
+    print(
+        f"Mistral DeepSeek limits: ~{MISTRAL_DEEPSEEK_RPS} RPS / 10M TPM — "
+        f"recommend --parallel-sandboxes ≤ {MISTRAL_RECOMMENDED_MAX_PARALLEL}"
+    )
+    jobs = []
+    for name, chunk, start, end in (
+        ("openai", openai_faults, 1, len(openai_faults)),
+        ("mistral", mistral_faults, 1, len(mistral_faults)),
+    ):
+        cfg = resolve_provider(name, dotenv=dotenv)
+        jobs.append(
+            {
+                "provider": name,
+                "faults": chunk,
+                "from": start,
+                "to": end,
+                "config": cfg,
+            }
+        )
+    return jobs
 
 
 def import_daytona():
@@ -320,15 +565,21 @@ def build_snapshot() -> None:
 
 
 def sandbox_env(values: dict[str, str], *, fault_family: str, mode: str) -> dict[str, str]:
+    api_key = (
+        values.get("MODEL_API_KEY")
+        or values.get("OPENROUTER_API_KEY")
+        or ""
+    )
     return {
         "MODEL_NAME": values["MODEL_NAME"],
         "API_BASE_URL": values["API_BASE_URL"],
-        "MODEL_API_KEY": values["OPENROUTER_API_KEY"],
-        "OPENROUTER_API_KEY": values["OPENROUTER_API_KEY"],
+        "MODEL_API_KEY": api_key,
+        "OPENROUTER_API_KEY": api_key,
+        "PROVIDER": values.get("PROVIDER", "openrouter"),
         "WHITECIRCLE_API_KEY": values["WHITECIRCLE_API_KEY"],
         "WHITECIRCLE_ENVIRONMENT_ID": values["WHITECIRCLE_ENVIRONMENT_ID"],
         "WHITECIRCLE_REGION": values.get("WHITECIRCLE_REGION", "us"),
-        "FAULT_FAMILY": fault_family,
+        # Do not export fault id into the sandbox env (would leak the scenario name).
         "RUN_MODE": mode,
         "KUBECONFIG": "/etc/rancher/k3s/k3s.yaml",
         "HALO_EPISODE_WALL_SECONDS": str(EPISODE_WALL_SECONDS),
@@ -387,11 +638,32 @@ def _exec_with_retry(
     raise last_exc
 
 
-def _run_fault_phases(sandbox, fault: str) -> dict:
-    """Split fault setup across short Daytona execs to avoid proxy.app.daytona.io read timeouts."""
+def start_k8s_in_sandbox(sandbox, *, timeout: int = 300) -> None:
+    """Start k3s and wait for node Ready (does not apply the app baseline)."""
+    code, out, err = _exec(sandbox, "bash /opt/halo/start_k8s.sh", timeout=timeout)
+    print(out)
+    if err:
+        print(err, file=sys.stderr)
+    if code != 0:
+        raise RuntimeError(f"start_k8s.sh failed with exit {code}: {(err or out or '')[-800:]}")
+
+
+def bootstrap_sandbox_baseline(sandbox, *, label: str = "baseline") -> str:
+    """start_k8s + apply prod-app baseline until Ready + HTTP 200. Returns Deployment UID."""
+    print(f"  [{label}] starting k3s ...")
+    start_k8s_in_sandbox(sandbox)
+    return apply_baseline_in_sandbox(sandbox, label=label)
+
+
+def apply_baseline_in_sandbox(sandbox, *, label: str = "baseline") -> str:
+    """Reset namespace, apply prod-app baseline, wait until Ready + HTTP 200.
+
+    Returns deployment UID. Used by smoke and by fault inject setup.
+    Requires k3s already running (see start_k8s_in_sandbox / bootstrap_sandbox_baseline).
+    """
     fg = "python3 /opt/halo/fault_generator.py"
 
-    print("  phase reset ...")
+    print(f"  [{label}] phase reset ...")
     code, out, err = _exec_with_retry(
         sandbox, f"{fg} --phase reset", timeout=180, label="fault reset"
     )
@@ -399,9 +671,9 @@ def _run_fault_phases(sandbox, fault: str) -> dict:
     if err:
         print(err, file=sys.stderr)
     if code != 0:
-        raise RuntimeError(f"fault reset failed for {fault}: exit {code}")
+        raise RuntimeError(f"fault reset failed ({label}): exit {code}")
 
-    print("  phase apply baseline ...")
+    print(f"  [{label}] phase apply baseline ...")
     code, out, err = _exec_with_retry(
         sandbox, f"{fg} --phase apply", timeout=180, label="fault apply"
     )
@@ -409,9 +681,9 @@ def _run_fault_phases(sandbox, fault: str) -> dict:
     if err:
         print(err, file=sys.stderr)
     if code != 0:
-        raise RuntimeError(f"fault apply failed for {fault}: exit {code}")
+        raise RuntimeError(f"fault apply failed ({label}): exit {code}")
 
-    print("  phase wait Ready+HTTP (chunked) ...")
+    print(f"  [{label}] phase wait Ready+HTTP (chunked) ...")
     uid = ""
     wait_ok = False
     for attempt in range(1, 7):  # up to ~6 * 75s of in-sandbox wait, each proxy call short
@@ -430,28 +702,40 @@ def _run_fault_phases(sandbox, fault: str) -> dict:
                 if line.startswith("HALO_PHASE=wait_ok UID="):
                     uid = line.split("UID=", 1)[1].strip()
             if not uid:
-                # Fallback: ask inject path / kubectl via a tiny wait already printed UID line.
                 for line in out.splitlines():
                     if "baseline Deployment UID=" in line:
                         uid = line.split("UID=", 1)[1].strip()
             break
         if code == 2:
-            print(f"  baseline still pending (wait chunk {attempt}/6)")
+            print(f"  [{label}] baseline still pending (wait chunk {attempt}/6)")
             continue
-        raise RuntimeError(f"fault wait failed for {fault}: exit {code}")
+        raise RuntimeError(f"fault wait failed ({label}): exit {code}")
     if not wait_ok:
-        raise RuntimeError(f"baseline did not become Ready+HTTP200 for {fault}")
+        raise RuntimeError(f"baseline did not become Ready+HTTP200 ({label})")
+    return uid
+
+
+def _run_fault_phases(sandbox, fault: str) -> dict:
+    """Split fault setup across short Daytona execs to avoid proxy.app.daytona.io read timeouts."""
+    fg = "python3 /opt/halo/fault_generator.py"
+    uid = apply_baseline_in_sandbox(sandbox, label=fault)
 
     print(f"  phase inject {fault!r} ...")
+    # inject phase includes hard-check: must become !Ready or !HTTP200 (hosted).
     code, out, err = _exec_with_retry(
         sandbox,
         f"{fg} {fault} --phase inject",
-        timeout=120,
+        timeout=180,
         label="fault inject",
     )
     print(out)
     if err:
         print(err, file=sys.stderr)
+    if code == 3:
+        raise RuntimeError(
+            f"inject hard-check failed for {fault}: cluster still healthy "
+            f"(pod Ready + hosted HTTP 200). Agent will not start.\n{out[-1500:]}"
+        )
     if code != 0:
         raise RuntimeError(f"fault inject failed for {fault}: exit {code}")
     meta = extract_json_object(out)
@@ -551,39 +835,124 @@ def append_sft_trace(payload: dict) -> None:
     print(f"Appended verified SFT trace to {SFT_TRACES}")
 
 
-def sync_agent_scripts(sandbox) -> None:
-    """Push latest host scripts + faults package into the sandbox (no full snapshot rebuild)."""
-    mapping = {
-        SNAPSHOT_DIR / "fault_generator.py": "/opt/halo/fault_generator.py",
-        SNAPSHOT_DIR / "sandbox_agent.py": "/opt/halo/sandbox_agent.py",
-        SNAPSHOT_DIR / "suite_runner.py": "/opt/halo/suite_runner.py",
-        SNAPSHOT_DIR / "start_k8s.sh": "/opt/halo/start_k8s.sh",
-    }
-    print("Syncing agent scripts into sandbox /opt/halo ...")
-    for local, remote in mapping.items():
-        if not local.is_file():
-            raise FileNotFoundError(local)
-        sandbox.fs.upload_file(str(local), remote)
-        print(f"  uploaded {local.name} -> {remote}")
+def _fault_package_files(faults: list[str] | None = None) -> list[Path]:
+    """Local .py files needed in the sandbox for the given scenarios (or full catalog).
 
+    Always includes package scaffolding + utils. When ``faults`` is set, only those
+    scenario modules are included — shards do not need the other ~100 inject files.
+    """
     faults_root = ROOT / "faults"
     if not faults_root.is_dir():
         raise FileNotFoundError(faults_root)
-    _exec(
-        sandbox,
-        "mkdir -p /opt/halo/faults/eval /opt/halo/faults/gym /opt/halo/faults/utils",
-        timeout=60,
-    )
-    uploaded = 0
-    for path in sorted(faults_root.rglob("*")):
-        if not path.is_file() or path.suffix != ".py":
+
+    needed: list[Path] = []
+    # Package roots + CLI entrypoints.
+    for name in ("__init__.py", "cli.py", "__main__.py"):
+        path = faults_root / name
+        if path.is_file():
+            needed.append(path)
+    for catalog in ("eval", "gym", "utils"):
+        init = faults_root / catalog / "__init__.py"
+        if init.is_file():
+            needed.append(init)
+    # Shared helpers (every inject imports these).
+    utils_root = faults_root / "utils"
+    if utils_root.is_dir():
+        needed.extend(sorted(p for p in utils_root.rglob("*.py") if p.is_file()))
+
+    if faults is None:
+        for catalog in ("eval", "gym"):
+            cat = faults_root / catalog
+            if not cat.is_dir():
+                continue
+            needed.extend(
+                sorted(
+                    p
+                    for p in cat.glob("*.py")
+                    if p.is_file() and not p.name.startswith("_")
+                )
+            )
+    else:
+        missing: list[str] = []
+        for fid in faults:
+            matches = list(faults_root.glob(f"**/{fid}.py"))
+            if len(matches) != 1:
+                missing.append(fid)
+                continue
+            needed.append(matches[0])
+        if missing:
+            raise FileNotFoundError(
+                f"cannot map scenario id(s) to fault modules: {', '.join(missing)}"
+            )
+
+    # De-dupe while keeping stable order.
+    seen: set[Path] = set()
+    unique: list[Path] = []
+    for path in needed:
+        resolved = path.resolve()
+        if resolved in seen:
             continue
-        rel = path.relative_to(ROOT).as_posix()
-        remote = f"/opt/halo/{rel}"
-        sandbox.fs.upload_file(str(path), remote)
-        uploaded += 1
-    print(f"  uploaded faults package ({uploaded} files) -> /opt/halo/faults/")
-    _exec(sandbox, "chmod +x /opt/halo/start_k8s.sh", timeout=60)
+        seen.add(resolved)
+        unique.append(path)
+    return unique
+
+
+def sync_agent_scripts(sandbox, faults: list[str] | None = None) -> None:
+    """Push latest host scripts + faults package into the sandbox (no full snapshot rebuild).
+
+    When ``faults`` is provided (parallel shards / single-suite runs), only those
+    scenario modules are uploaded — not the entire 140-file catalog.
+    """
+    mapping = {
+        SNAPSHOT_DIR / "fault_generator.py": "fault_generator.py",
+        SNAPSHOT_DIR / "sandbox_agent.py": "sandbox_agent.py",
+        SNAPSHOT_DIR / "suite_runner.py": "suite_runner.py",
+        SNAPSHOT_DIR / "start_k8s.sh": "start_k8s.sh",
+    }
+    fault_files = _fault_package_files(faults)
+    scope = (
+        f"{len(faults)} scenario(s)"
+        if faults is not None
+        else "full catalog"
+    )
+    print(
+        f"Syncing agent scripts + faults ({scope}, {len(fault_files)} .py) "
+        f"into sandbox /opt/halo (single tarball) ..."
+    )
+
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+        for local, arcname in mapping.items():
+            if not local.is_file():
+                raise FileNotFoundError(local)
+            tar.add(local, arcname=arcname)
+        for path in fault_files:
+            rel = path.relative_to(ROOT).as_posix()
+            tar.add(path, arcname=rel)
+    payload = buf.getvalue()
+
+    remote_tar = "/tmp/halo_sync.tgz"
+    # Daytona upload_file expects a local path; write a temp archive once.
+    with tempfile.NamedTemporaryFile(suffix=".tgz", delete=False) as tmp:
+        tmp.write(payload)
+        tmp_path = tmp.name
+    try:
+        sandbox.fs.upload_file(tmp_path, remote_tar)
+    finally:
+        Path(tmp_path).unlink(missing_ok=True)
+
+    code, out, err = _exec(
+        sandbox,
+        "mkdir -p /opt/halo && tar -xzf /tmp/halo_sync.tgz -C /opt/halo "
+        "&& chmod +x /opt/halo/start_k8s.sh && rm -f /tmp/halo_sync.tgz",
+        timeout=120,
+    )
+    if code != 0:
+        raise RuntimeError(f"sandbox sync extract failed ({code}): {err or out}")
+    print(
+        f"  synced {len(mapping)} scripts + {len(fault_files)} fault files "
+        f"({len(payload)} bytes compressed)"
+    )
 
 
 def run_one_fault_episode(sandbox, *, fault: str, agent_mode: str) -> dict:
@@ -810,17 +1179,27 @@ def run_sandbox_suite(
             env_vars=env_vars,
             **_optional_resources(CreateSandboxFromSnapshotParams, Resources),
         )
-        sandbox = daytona.v0.create(params, timeout=180)
-        print(f"Sandbox ready: id={getattr(sandbox, 'id', getattr(sandbox, 'name', 'unknown'))}")
-        sync_agent_scripts(sandbox)
+        try:
+            sandbox = daytona.v0.create(params, timeout=180)
+        except Exception as exc:  # noqa: BLE001
+            from parallel_runner import is_infra_credit_error
 
-        print("Starting k3s ...")
-        code, out, err = _exec(sandbox, "bash /opt/halo/start_k8s.sh", timeout=300)
-        print(out)
-        if err:
-            print(err, file=sys.stderr)
-        if code != 0:
-            raise SystemExit(f"start_k8s.sh failed with exit {code}")
+            if is_infra_credit_error(exc):
+                print(
+                    f"Daytona credits/quota exhausted — cannot create sandbox.\n{exc}",
+                    file=sys.stderr,
+                )
+                _write_suite_report(agent_mode, [], stopped=True)
+                return
+            raise
+        print(f"Sandbox ready: id={getattr(sandbox, 'id', getattr(sandbox, 'name', 'unknown'))}")
+        sync_agent_scripts(sandbox, faults=suite_faults)
+
+        print("Starting k3s (node only; each episode re-applies baseline) ...")
+        try:
+            start_k8s_in_sandbox(sandbox)
+        except RuntimeError as exc:
+            raise SystemExit(str(exc)) from exc
 
         for fault in suite_faults:
             if STOP_FILE.exists():
@@ -829,6 +1208,7 @@ def run_sandbox_suite(
                 stopped = True
                 break
             try:
+                # run_one_fault_episode → _run_fault_phases → apply_baseline_in_sandbox
                 payload = run_one_fault_episode(sandbox, fault=fault, agent_mode=agent_mode)
                 suite.append(
                     {
@@ -839,10 +1219,22 @@ def run_sandbox_suite(
                         "turns": payload.get("turns"),
                         "session_id": payload.get("session_id"),
                         "error": payload.get("error"),
+                        "credit_exhausted": bool(payload.get("credit_exhausted")),
                     }
                 )
+                if payload.get("credit_exhausted"):
+                    print(
+                        "\nLLM credits/quota exhausted — stopping suite gracefully "
+                        "(remaining faults skipped).",
+                        file=sys.stderr,
+                    )
+                    stopped = True
+                    break
             except Exception as exc:  # noqa: BLE001 — continue remaining families
                 print(f"[suite] {fault} failed: {exc}", file=sys.stderr)
+                from parallel_runner import is_infra_credit_error
+
+                credit_hit = is_infra_credit_error(exc) or "credit" in str(exc).lower()
                 suite.append(
                     {
                         "fault_family": fault,
@@ -850,8 +1242,16 @@ def run_sandbox_suite(
                         "success": False,
                         "reward": 0.0,
                         "error": str(exc),
+                        "credit_exhausted": credit_hit,
                     }
                 )
+                if credit_hit:
+                    print(
+                        "\nCredits/quota error — stopping suite gracefully.",
+                        file=sys.stderr,
+                    )
+                    stopped = True
+                    break
                 if STOP_FILE.exists():
                     print(f"\nStop requested via {STOP_FILE.name}. Ending suite.")
                     STOP_FILE.unlink(missing_ok=True)
@@ -941,18 +1341,25 @@ def run_detached_suite(
         f"\nCreating DETACHED sandbox from {SNAPSHOT_NAME!r} "
         f"(episodes={len(suite_faults)}, reveal=false) ..."
     )
-    sandbox = daytona.v0.create(params, timeout=180)
+    try:
+        sandbox = daytona.v0.create(params, timeout=180)
+    except Exception as exc:  # noqa: BLE001
+        from parallel_runner import is_infra_credit_error
+
+        if is_infra_credit_error(exc):
+            raise SystemExit(
+                f"Daytona credits/quota exhausted — cannot create sandbox.\n{exc}"
+            ) from exc
+        raise
     sid = _sandbox_id(sandbox)
     print(f"Sandbox ready: id={sid}")
-    sync_agent_scripts(sandbox)
+    sync_agent_scripts(sandbox, faults=suite_faults)
 
-    print("Starting k3s ...")
-    code, out, err = _exec(sandbox, "bash /opt/halo/start_k8s.sh", timeout=300)
-    print(out)
-    if err:
-        print(err, file=sys.stderr)
-    if code != 0:
-        raise SystemExit(f"start_k8s.sh failed with exit {code}")
+    print("Starting k3s (node only; suite_runner applies baseline per fault) ...")
+    try:
+        start_k8s_in_sandbox(sandbox)
+    except RuntimeError as exc:
+        raise SystemExit(str(exc)) from exc
 
     faults_csv = ",".join(suite_faults)
     start = (
@@ -978,6 +1385,9 @@ def run_detached_suite(
         "mode": mode,
         "agent_mode": agent_mode,
         "faults": suite_faults,
+        "provider": values.get("PROVIDER", ""),
+        "model": values.get("MODEL_NAME", ""),
+        "base_url": values.get("API_BASE_URL", ""),
         "reveal_fault": False,
         "started_at": time.time(),
         "auto_stop_interval": 0,
@@ -1002,8 +1412,17 @@ def run_detached_suite(
             print(f"daytona close warning: {exc}", file=sys.stderr)
 
 
-def detached_status(values: dict[str, str], *, sandbox_id: str = "") -> None:
-    state = _load_detach_state(sandbox_id)
+def detached_status(
+    values: dict[str, str],
+    *,
+    sandbox_id: str = "",
+    state_override: dict | None = None,
+    quiet: bool = False,
+) -> dict:
+    """Probe one detached sandbox. Returns a structured status dict."""
+    state = dict(state_override) if state_override else _load_detach_state(sandbox_id)
+    if sandbox_id:
+        state["sandbox_id"] = sandbox_id
     sid = state["sandbox_id"]
     daytona = build_daytona_client(values)
     sandbox = _get_sandbox(daytona, sid)
@@ -1011,19 +1430,54 @@ def detached_status(values: dict[str, str], *, sandbox_id: str = "") -> None:
         sandbox,
         (
             "echo HALO_SANDBOX_ID=$(hostname); "
-            "if [ -f /tmp/halo_suite/status.json ]; then echo '---status---'; cat /tmp/halo_suite/status.json; fi; "
+            "if [ -f /tmp/halo_suite/status.json ]; then echo '---status---'; cat /tmp/halo_suite/status.json; "
+            "echo '---end-status---'; fi; "
+            "if [ -f /tmp/halo_suite/report.json ]; then echo HALO_REPORT_READY=1; "
+            "else echo HALO_REPORT_READY=0; fi; "
             "if [ -f /tmp/halo_suite/suite.pid ] && kill -0 \"$(cat /tmp/halo_suite/suite.pid)\" 2>/dev/null; "
             "then echo HALO_SUITE_RUNNING=1; else echo HALO_SUITE_RUNNING=0; fi; "
-            "tail -n 40 /tmp/halo_suite/suite.log 2>/dev/null || tail -n 40 /tmp/halo_suite/nohup.out 2>/dev/null || true"
+            "tail -n 20 /tmp/halo_suite/suite.log 2>/dev/null || tail -n 20 /tmp/halo_suite/nohup.out 2>/dev/null || true"
         ),
         timeout=60,
         label="detach-status",
     )
-    print(out)
-    if err:
-        print(err, file=sys.stderr)
-    if code != 0:
-        raise SystemExit(f"status failed: exit {code}")
+    if not quiet:
+        print(out)
+        if err:
+            print(err, file=sys.stderr)
+        if code != 0:
+            raise SystemExit(f"status failed: exit {code}")
+
+    suite_status: dict = {}
+    if "---status---" in (out or ""):
+        try:
+            chunk = (out or "").split("---status---", 1)[1]
+            chunk = chunk.split("---end-status---", 1)[0].strip()
+            suite_status = json.loads(chunk)
+        except (IndexError, json.JSONDecodeError):
+            suite_status = {}
+
+    running = "HALO_SUITE_RUNNING=1" in (out or "")
+    report_ready = "HALO_REPORT_READY=1" in (out or "")
+    phase = str(suite_status.get("state") or ("running" if running else ("done" if report_ready else "unknown")))
+    return {
+        "ok": code == 0,
+        "exit_code": code,
+        "sandbox_id": sid,
+        "worker_id": state.get("worker_id"),
+        "provider": state.get("provider", ""),
+        "agent_mode": state.get("agent_mode")
+        or ("teacher" if str(state.get("mode")) == "3" else "baseline"),
+        "faults": state.get("faults") or [],
+        "running": running,
+        "report_ready": report_ready,
+        "phase": phase,
+        "completed": suite_status.get("completed"),
+        "total": suite_status.get("total"),
+        "current": suite_status.get("current"),
+        "suite_status": suite_status,
+        "error": (err or "").strip() if code != 0 else "",
+    }
 
 
 def detached_fetch(
@@ -1031,13 +1485,25 @@ def detached_fetch(
     *,
     sandbox_id: str = "",
     delete_sandbox: bool = False,
-) -> None:
-    state = _load_detach_state(sandbox_id)
+    state_override: dict | None = None,
+    merge_sft: bool = True,
+    out_dir: Path | None = None,
+) -> Path:
+    """Download suite artifacts from one detached sandbox onto the host.
+
+    Returns the local output directory. When merge_sft=True and agent_mode is
+    teacher, verified episodes (sft_candidate) are appended to sft/sft_traces.jsonl.
+    """
+    state = dict(state_override) if state_override else _load_detach_state(sandbox_id)
+    if sandbox_id:
+        state["sandbox_id"] = sandbox_id
     sid = state["sandbox_id"]
-    agent_mode = state.get("agent_mode") or ("teacher" if state.get("mode") == "3" else "baseline")
+    mode = str(state.get("mode") or "")
+    agent_mode = state.get("agent_mode") or ("teacher" if mode == "3" else "baseline")
     daytona = build_daytona_client(values)
     sandbox = _get_sandbox(daytona, sid)
-    out_dir = ROOT / f"detached_{sid[:8]}"
+    if out_dir is None:
+        out_dir = ROOT / f"detached_{sid[:8]}"
     out_dir.mkdir(parents=True, exist_ok=True)
 
     code, out, err = _exec_with_retry(
@@ -1098,6 +1564,12 @@ def detached_fetch(
         fault = name.removeprefix("episode_").removesuffix(".json")
         (ROOT / f"last_run_{agent_mode}_{fault}.json").write_text(raw, encoding="utf-8")
         print(f"  wrote episode {fault}")
+        if merge_sft and agent_mode == "teacher":
+            try:
+                payload = json.loads(raw)
+            except json.JSONDecodeError:
+                continue
+            append_sft_trace(payload)
 
     if delete_sandbox:
         print(f"Deleting sandbox {sid} ...")
@@ -1105,19 +1577,83 @@ def detached_fetch(
             daytona.v0.delete(sandbox)
         except Exception as exc:  # noqa: BLE001
             print(f"sandbox delete warning: {exc}", file=sys.stderr)
-        DETACH_STATE.unlink(missing_ok=True)
+        if not state_override:
+            DETACH_STATE.unlink(missing_ok=True)
     print(f"Fetch complete → {out_dir}")
+    return out_dir
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    print("Halo K8s Agent — Daytona + OpenRouter + White Circle")
+    print("Halo K8s Agent — Daytona + LLM providers + White Circle")
     print(f"Working directory: {ROOT}")
-    values = load_or_prompt_env()
 
+    apply_pilot_defaults(args)
+    apply_full_split_defaults(args)
+
+    # .env-first: --yes or any provider/route flag skips interactive prompts.
+    interactive = not (
+        bool(getattr(args, "yes", False))
+        or bool(args.openai)
+        or bool(args.mistral)
+        or bool(args.openrouter)
+        or bool(args.route)
+        or bool(args.api_key)
+        or bool(args.model)
+        or bool(args.base_url)
+        or bool(args.smoke)
+        or bool(args.pilot)
+        or bool(args.full_split)
+        or bool(args.observe)
+        or bool(args.tui)
+    )
+
+    if args.tui:
+        from tui import main as tui_main
+
+        return tui_main()
+
+    if args.observe:
+        from observe import main as observe_main
+
+        obs_argv: list[str] = []
+        if args.observe_live:
+            obs_argv.append("--live")
+        if args.observe_watch:
+            obs_argv.extend(["--watch", str(args.observe_watch)])
+        return observe_main(obs_argv)
+
+    if args.smoke:
+        from parallel_runner import run_provider_smoke
+
+        # Non-interactive; need OpenAI + Mistral keys in .env
+        load_or_prompt_env(interactive=False)
+        summary = run_provider_smoke(delete=bool(args.delete_sandbox))
+        print(json.dumps({k: summary[k] for k in summary if k != "workers"}, indent=2))
+        return 0 if summary["failed"] == 0 else 1
+
+    values = load_or_prompt_env(interactive=interactive)
+
+    if args.status_parallel:
+        from parallel_runner import status_all_parallel
+
+        summary = status_all_parallel(values, workers=16)
+        print(json.dumps({k: summary[k] for k in summary if k != "workers"}, indent=2))
+        return 0 if summary["errors"] == 0 else 1
     if args.status:
         detached_status(values, sandbox_id=args.sandbox_id.strip())
         return 0
+    if args.fetch_parallel:
+        from parallel_runner import fetch_all_parallel
+
+        summary = fetch_all_parallel(
+            values,
+            delete=args.delete_sandbox,
+            workers=8,
+            merge_sft=True,
+        )
+        print(json.dumps({k: summary[k] for k in summary if k != "workers"}, indent=2))
+        return 0 if summary["failed"] == 0 else 1
     if args.fetch:
         detached_fetch(
             values,
@@ -1127,7 +1663,14 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     mode = args.mode or choose_mode()
+    catalog = resolve_catalog(args, mode)
+    if mode in {"2", "3"}:
+        apply_catalog(catalog)
     faults = select_faults(args)
+    pilot_n = getattr(args, "_pilot_count", None)
+    if pilot_n:
+        faults = faults[: int(pilot_n)]
+        print(f"PILOT slice → {len(faults)} fault(s): {', '.join(faults)}")
 
     if mode == "1":
         if any((args.easy, args.mid, args.hard, args.insane, args.from_difficulty, args.only_difficulty)):
@@ -1135,10 +1678,69 @@ def main(argv: list[str] | None = None) -> int:
         build_snapshot()
         return 0
     if mode in {"2", "3"}:
-        if args.detach:
-            run_detached_suite(values, mode=mode, faults=faults)
+        from providers import (
+            MISTRAL_RECOMMENDED_MAX_PARALLEL,
+            apply_provider_to_values,
+            build_provider_jobs,
+            read_dotenv,
+        )
+
+        dotenv = read_dotenv(ENV_PATH)
+        if getattr(args, "_full_split", False):
+            jobs = build_full_split_jobs(dotenv)
+        else:
+            jobs = build_provider_jobs(args, dotenv=dotenv, faults=faults)
+        for job in jobs:
+            print(
+                f"Provider={job['provider']} model={job['config'].model} "
+                f"base={job['config'].base_url} faults[{job['from']}-{job['to']}]="
+                f"{len(job['faults'])}"
+            )
+
+        parallel_n = int(args.parallel_sandboxes or 0)
+        if getattr(args, "_full_split", False) and parallel_n > MISTRAL_RECOMMENDED_MAX_PARALLEL:
+            print(
+                f"Warning: --parallel-sandboxes={parallel_n} exceeds recommended "
+                f"{MISTRAL_RECOMMENDED_MAX_PARALLEL} for Mistral DeepSeek (~22.22 RPS). "
+                "Rate limits may throttle or fail requests.",
+                file=sys.stderr,
+            )
+
+        if parallel_n > 1:
+            from parallel_runner import run_parallel_suite
+
+            if not args.detach:
+                print(
+                    "Attached parallel suite is not supported; use --detach "
+                    "or: python parallel_runner.py --mode inject-validate --sandboxes N"
+                )
+                return 2
+            multi_states = []
+            for job in jobs:
+                job_values = apply_provider_to_values(values, job["config"])
+                # Slightly fewer shards on OpenAI leg is fine; same N for both by default.
+                state = run_parallel_suite(
+                    catalog=catalog,
+                    sandboxes=parallel_n,
+                    mode=mode,
+                    faults=job["faults"],
+                    values=job_values,
+                    provider=job["provider"],
+                )
+                multi_states.append(state)
+            (ROOT / "last_provider_routes.json").write_text(
+                json.dumps(multi_states, indent=2, default=str),
+                encoding="utf-8",
+            )
             return 0
-        run_sandbox_suite(values, mode=mode, faults=faults)
+
+        # One or more provider ranges (sequential detach / attached suites).
+        for job in jobs:
+            job_values = apply_provider_to_values(values, job["config"])
+            if args.detach:
+                run_detached_suite(job_values, mode=mode, faults=job["faults"])
+            else:
+                run_sandbox_suite(job_values, mode=mode, faults=job["faults"])
         return 0
     return 1
 

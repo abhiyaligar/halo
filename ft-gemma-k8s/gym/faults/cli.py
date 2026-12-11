@@ -9,7 +9,13 @@ from collections.abc import Callable, Sequence
 from typing import Any
 
 from faults import SCENARIOS, difficulty_counts, scenario_ids
-from faults.utils.baseline import baseline_manifest, deployment_uid, wait_for_ready
+from faults.utils.baseline import (
+    assert_inject_broken,
+    baseline_manifest,
+    cluster_health_snapshot,
+    deployment_uid,
+    wait_for_ready,
+)
 from faults.utils.constants import DEPLOYMENT, NAMESPACE, NODE_PORT, SERVICE
 from faults.utils.k8s import apply_yaml, reset_namespace
 
@@ -55,11 +61,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     parser.add_argument(
         "--phase",
-        choices=("reset", "apply", "wait", "inject", "all"),
+        choices=("reset", "apply", "wait", "inject", "assert-broken", "all"),
         default="all",
         help=(
             "run one short phase (for Daytona proxy timeouts). "
-            "Host should call reset -> apply -> wait(loop) -> inject."
+            "Host should call reset -> apply -> wait(loop) -> inject "
+            "(inject includes hard broken check)."
         ),
     )
     parser.add_argument(
@@ -121,6 +128,21 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"HALO_PHASE=wait_ok UID={uid}", flush=True)
         return 0
 
+    if phase == "assert-broken":
+        sid = args.scenario_id or ""
+        try:
+            snap = assert_inject_broken(scenario_id=sid, settle_s=0.0)
+        except RuntimeError as exc:
+            print(f"HALO_PHASE=assert_broken_fail {exc}", flush=True)
+            print(
+                f"HALO_HEALTH={json.dumps(cluster_health_snapshot())}",
+                flush=True,
+            )
+            return 3
+        print(f"HALO_HEALTH={json.dumps(snap)}", flush=True)
+        print("HALO_PHASE=assert_broken_ok", flush=True)
+        return 0
+
     if phase == "inject":
         if not args.scenario_id:
             parser.error("--phase inject requires scenario_id")
@@ -130,7 +152,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"[fault_generator] baseline Deployment UID={uid}", flush=True)
         inject: InjectFn = SCENARIOS[args.scenario_id]["inject"]
         inject()
-        print(f"HALO_FAULT_META={json.dumps(_meta_payload(args.scenario_id, uid))}", flush=True)
+        try:
+            health = assert_inject_broken(scenario_id=args.scenario_id)
+        except RuntimeError as exc:
+            print(f"HALO_PHASE=inject_not_broken {exc}", flush=True)
+            print(
+                f"HALO_HEALTH={json.dumps(cluster_health_snapshot())}",
+                flush=True,
+            )
+            return 3
+        payload = _meta_payload(args.scenario_id, uid)
+        payload["inject_health"] = health
+        print(f"HALO_FAULT_META={json.dumps(payload)}", flush=True)
         print("HALO_PHASE=inject_ok", flush=True)
         return 0
 
@@ -148,7 +181,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     uid = deployment_uid()
     print(f"[fault_generator] baseline Deployment UID={uid}", flush=True)
     inject()
-    print(f"HALO_FAULT_META={json.dumps(_meta_payload(args.scenario_id, uid))}", flush=True)
+    health = assert_inject_broken(scenario_id=args.scenario_id)
+    payload = _meta_payload(args.scenario_id, uid)
+    payload["inject_health"] = health
+    print(f"HALO_FAULT_META={json.dumps(payload)}", flush=True)
     return 0
 
 

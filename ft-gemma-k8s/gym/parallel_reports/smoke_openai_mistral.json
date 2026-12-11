@@ -1,0 +1,62 @@
+{
+  "mode": "smoke",
+  "providers": [
+    "openai",
+    "mistral"
+  ],
+  "sandboxes": 2,
+  "passed": 2,
+  "failed": 0,
+  "deleted": false,
+  "elapsed_seconds": 104.7,
+  "workers": [
+    {
+      "worker_id": 0,
+      "provider": "openai",
+      "model": "gpt-6.2-sol",
+      "base_url": "https://api.openai.com/v1",
+      "sandbox_id": "469a6720-17fb-4584-8eb4-a8aaf00aa5d4",
+      "ok": true,
+      "http_200": true,
+      "ready": true,
+      "deployment_uid": "4c45058e-7097-46c4-8412-17851572c3ec",
+      "check": {
+        "exec_code": 0,
+        "raw": "HALO_CHECK={\"ready\": true, \"http_200\": true, \"codes\": [\"200\", \"200\"], \"broken\": false}\n",
+        "err": "",
+        "ready": true,
+        "http_200": true,
+        "codes": [
+          "200",
+          "200"
+        ],
+        "broken": false
+      },
+      "deleted": false
+    },
+    {
+      "worker_id": 1,
+      "provider": "mistral",
+      "model": "deepseek-v4-1-flash-1017",
+      "base_url": "https://api.mistral.ai/v1",
+      "sandbox_id": "864a6418-4309-46c9-afb1-4ae82de64879",
+      "ok": true,
+      "http_200": true,
+      "ready": true,
+      "deployment_uid": "77199993-45ed-4db4-8284-d82a0796c37c",
+      "check": {
+        "exec_code": 0,
+        "raw": "HALO_CHECK={\"ready\": true, \"http_200\": true, \"codes\": [\"200\", \"200\"], \"broken\": false}\n",
+        "err": "",
+        "ready": true,
+        "http_200": true,
+        "codes": [
+          "200",
+          "200"
+        ],
+        "broken": false
+      },
+      "deleted": false
+    }
+  ]
+}

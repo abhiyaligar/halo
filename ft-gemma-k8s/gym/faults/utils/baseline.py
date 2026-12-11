@@ -256,8 +256,13 @@ def _http_code(url: str) -> str:
     return (proc.stdout or "").strip()
 
 
-def http_targets() -> list[str]:
-    """Candidate URLs for baseline/verifier health (NodePort + pod IP)."""
+def http_targets(*, include_pod_ip: bool = False) -> list[str]:
+    """Candidate URLs for health checks.
+
+    Default is **NodePort / service path only**. Pod-IP probes bypass Service
+    selectors and NetworkPolicies that still leave the pod listening — that made
+    inject hard-checks think hard_g01/g02 were still hosted.
+    """
     urls = [f"http://127.0.0.1:{NODE_PORT}/", f"http://localhost:{NODE_PORT}/"]
     node_ip = kubectl(
         "get",
@@ -268,19 +273,20 @@ def http_targets() -> list[str]:
     )
     if node_ip.returncode == 0 and (node_ip.stdout or "").strip():
         urls.append(f"http://{(node_ip.stdout or '').strip()}:{NODE_PORT}/")
-    pod_ip = kubectl(
-        "get",
-        "pods",
-        "-n",
-        NAMESPACE,
-        "-l",
-        f"app={DEPLOYMENT}",
-        "-o",
-        "jsonpath={.items[0].status.podIP}",
-        check=False,
-    )
-    if pod_ip.returncode == 0 and (pod_ip.stdout or "").strip():
-        urls.append(f"http://{(pod_ip.stdout or '').strip()}:80/")
+    if include_pod_ip:
+        pod_ip = kubectl(
+            "get",
+            "pods",
+            "-n",
+            NAMESPACE,
+            "-l",
+            f"app={DEPLOYMENT}",
+            "-o",
+            "jsonpath={.items[0].status.podIP}",
+            check=False,
+        )
+        if pod_ip.returncode == 0 and (pod_ip.stdout or "").strip():
+            urls.append(f"http://{(pod_ip.stdout or '').strip()}:80/")
     # Preserve order, drop dupes.
     seen: set[str] = set()
     out: list[str] = []
@@ -291,8 +297,9 @@ def http_targets() -> list[str]:
     return out
 
 
-def any_http_200() -> bool:
-    for url in http_targets():
+def any_http_200(*, include_pod_ip: bool = False) -> bool:
+    """True if the Service NodePort path returns HTTP 200 (hosted)."""
+    for url in http_targets(include_pod_ip=include_pod_ip):
         code = _http_code(url)
         print(f"[fault_generator] health check {url} -> {code}", flush=True)
         if code == "200":
@@ -370,5 +377,77 @@ def deployment_uid() -> str:
     if not uid:
         raise RuntimeError("could not read Deployment UID")
     return uid
+
+
+def deployment_ready_replica() -> bool:
+    proc = kubectl(
+        "get",
+        "deploy",
+        DEPLOYMENT,
+        "-n",
+        NAMESPACE,
+        "-o",
+        "jsonpath={.status.readyReplicas}",
+        check=False,
+    )
+    return proc.returncode == 0 and (proc.stdout or "").strip() == "1"
+
+
+def cluster_health_snapshot() -> dict:
+    """Hard health checks used after inject and after agent FIXED claims.
+
+    - pod_healthy: Deployment has readyReplicas==1
+    - hosted: any HTTP 200 on NodePort / pod IP targets
+    """
+    pod_healthy = deployment_ready_replica()
+    hosted = any_http_200()
+    return {
+        "pod_healthy": pod_healthy,
+        "pod_ready": pod_healthy,
+        "hosted": hosted,
+        "http_200": hosted,
+        "healthy": bool(pod_healthy and hosted),
+        "broken": not (pod_healthy and hosted),
+    }
+
+
+def assert_inject_broken(
+    *,
+    scenario_id: str = "",
+    settle_s: float = 8.0,
+    timeout_s: float = 60.0,
+    interval_s: float = 3.0,
+) -> dict:
+    """Require inject to take the baseline unhealthy (not Ready+hosted via NodePort).
+
+    ``hosted`` is Service NodePort only — pod-IP curl is ignored so selector /
+    netpol+empty-endpoints faults register as broken. Polls until broken or timeout.
+    """
+    if settle_s > 0:
+        time.sleep(settle_s)
+    deadline = time.time() + max(5.0, timeout_s)
+    last: dict = {}
+    while time.time() < deadline:
+        last = cluster_health_snapshot()
+        # Prefer hosted=False (service path) even if pods still Ready — that is a
+        # valid break for selector / netpol+endpoints faults.
+        if last.get("broken") or not last.get("hosted"):
+            label = f" for {scenario_id}" if scenario_id else ""
+            print(
+                f"[fault_generator] inject hard-check OK{label}: "
+                f"pod_healthy={last['pod_healthy']} hosted={last['hosted']}",
+                flush=True,
+            )
+            # Normalize broken flag when only hosted failed.
+            last = dict(last)
+            last["broken"] = True
+            return last
+        time.sleep(interval_s)
+    label = f" {scenario_id}" if scenario_id else ""
+    raise RuntimeError(
+        f"inject{label} did not break the workload "
+        f"(still pod_healthy={last.get('pod_healthy')} hosted={last.get('hosted')}). "
+        "Refusing to start the agent on a green cluster."
+    )
 
 

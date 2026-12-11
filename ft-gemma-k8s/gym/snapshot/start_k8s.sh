@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
 # Start k3s inside the Daytona sandbox and wait until the node is Ready.
+#
+# NOTE: This does NOT deploy the prod-app / web-api baseline.
+# Hosts must call fault_generator --phase reset/apply/wait (or suite_runner
+# per-fault reset) before expecting Ready pods + HTTP 200 on :30080.
 set -euo pipefail
 
 export KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from faults.eval import SCENARIOS as EVAL_SCENARIOS
@@ -9,6 +10,16 @@ from faults.gym import SCENARIOS as GYM_SCENARIOS
 from faults.utils.constants import DIFFICULTY_ORDER
 
 SCENARIOS: dict[str, dict[str, Any]] = {**EVAL_SCENARIOS, **GYM_SCENARIOS}
+
+_GNUM_RE = re.compile(r"^(?:easy|mid|hard|insane)_g(\d+)_", re.I)
+
+
+def _scenario_sort_key(sid: str) -> tuple:
+    """Sort by numeric gNN so hard_g51…hard_g100 stay in index order (not lexical)."""
+    m = _GNUM_RE.match(sid)
+    if m:
+        return (int(m.group(1)), sid)
+    return (10**9, sid)
 
 
 def scenario_ids(*, catalog: str | None = "eval") -> list[str]:
@@ -24,8 +35,8 @@ def scenario_ids(*, catalog: str | None = "eval") -> list[str]:
     ordered: list[str] = []
     for diff in DIFFICULTY_ORDER:
         ids = [sid for sid, meta in pool.items() if meta["difficulty"] == diff]
-        ordered.extend(sorted(ids))
-    rest = sorted(sid for sid in pool if sid not in ordered)
+        ordered.extend(sorted(ids, key=_scenario_sort_key))
+    rest = sorted((sid for sid in pool if sid not in ordered), key=_scenario_sort_key)
     ordered.extend(rest)
     return ordered
 

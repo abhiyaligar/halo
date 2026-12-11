@@ -1,0 +1,683 @@
+{
+  "mode": "inject-validate",
+  "catalog": "eval",
+  "sandboxes_requested": 10,
+  "sandboxes_used": 10,
+  "faults_total": 30,
+  "shard_sizes": [
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3
+  ],
+  "shard_first_faults": [
+    "easy_01_image_pull",
+    "easy_02_crash_loop",
+    "easy_03_service_selector",
+    "easy_04_node_selector",
+    "easy_05_service_target_port",
+    "mid_01_oom",
+    "mid_02_probe_path",
+    "mid_03_readiness_only",
+    "mid_04_init_crash",
+    "mid_05_nginx_conf_listen"
+  ],
+  "disjoint": true,
+  "passed": 21,
+  "failed": 9,
+  "elapsed_seconds": 259.7,
+  "workers": [
+    {
+      "worker_id": 0,
+      "faults": [
+        "easy_01_image_pull",
+        "mid_06_missing_configmap_ref",
+        "hard_06_canary_selector_trap"
+      ],
+      "sandbox_id": "ca7dad15-4bac-4ecf-84ff-c4e066ee4893",
+      "results": [
+        {
+          "fault": "easy_01_image_pull",
+          "ok": true,
+          "meta": {
+            "deployment_uid": "e0e759c4-7c6b-41b7-af79-6e66a5f8f8e0",
+            "difficulty": "easy",
+            "summary": "Bad image tag causes ImagePullBackOff",
+            "set": "eval"
+          },
+          "check": {
+            "exec_code": 0,
+            "raw": "HALO_CHECK={\"ready\": false, \"http_200\": false, \"codes\": [\"000\", \"000\"], \"broken\": true}\n",
+            "err": "",
+            "ready": false,
+            "http_200": false,
+            "codes": [
+              "000",
+              "000"
+            ],
+            "broken": true
+          }
+        },
+        {
+          "fault": "mid_06_missing_configmap_ref",
+          "ok": true,
+          "meta": {
+            "deployment_uid": "c3539680-f1d9-4c7f-ad24-c436ccb100b6",
+            "difficulty": "mid",
+            "summary": "envFrom references a missing ConfigMap",
+            "set": "eval"
+          },
+          "check": {
+            "exec_code": 0,
+            "raw": "HALO_CHECK={\"ready\": false, \"http_200\": false, \"codes\": [\"000\", \"000\"], \"broken\": true}\n",
+            "err": "",
+            "ready": false,
+            "http_200": false,
+            "codes": [
+              "000",
+              "000"
+            ],
+            "broken": true
+          }
+        },
+        {
+          "fault": "hard_06_canary_selector_trap",
+          "ok": true,
+          "meta": {
+            "deployment_uid": "c5fb965c-6d44-4417-bad6-06bf3d326503",
+            "difficulty": "hard",
+            "summary": "Primary NodePort Service selector broken; canary distracts",
+            "set": "eval"
+          },
+          "check": {
+            "exec_code": 0,
+            "raw": "HALO_CHECK={\"ready\": true, \"http_200\": false, \"codes\": [\"000\", \"000\"], \"broken\": true}\n",
+            "err": "",
+            "ready": true,
+            "http_200": false,
+            "codes": [
+              "000",
+              "000"
+            ],
+            "broken": true
+          }
+        }
+      ],
+      "passed": 3,
+      "failed": 0
+    },
+    {
+      "worker_id": 1,
+      "faults": [
+        "easy_02_crash_loop",
+        "mid_07_missing_service_account",
+        "hard_07_pvc_pending"
+      ],
+      "sandbox_id": "60a09177-9c4e-445e-9cc9-22707cd999d9",
+      "results": [
+        {
+          "fault": "easy_02_crash_loop",
+          "ok": true,
+          "meta": {
+            "deployment_uid": "fa211e09-8aff-4237-8aaa-f24050f8e074",
+            "difficulty": "easy",
+            "summary": "Container command exits immediately (CrashLoopBackOff)",
+            "set": "eval"
+          },
+          "check": {
+            "exec_code": 0,
+            "raw": "HALO_CHECK={\"ready\": false, \"http_200\": false, \"codes\": [\"000\", \"000\"], \"broken\": true}\n",
+            "err": "",
+            "ready": false,
+            "http_200": false,
+            "codes": [
+              "000",
+              "000"
+            ],
+            "broken": true
+          }
+        },
+        {
+          "fault": "mid_07_missing_service_account",
+          "ok": true,
+          "meta": {
+            "deployment_uid": "c7c35a6b-6901-456e-921c-5362ae83eec9",
+            "difficulty": "mid",
+            "summary": "Pod uses a non-existent ServiceAccount",
+            "set": "eval"
+          },
+          "check": {
+            "exec_code": 0,
+            "raw": "HALO_CHECK={\"ready\": false, \"http_200\": false, \"codes\": [\"000\", \"000\"], \"broken\": true}\n",
+            "err": "",
+            "ready": false,
+            "http_200": false,
+            "codes": [
+              "000",
+              "000"
+            ],
+            "broken": true
+          }
+        },
+        {
+          "fault": "hard_07_pvc_pending",
+          "ok": true,
+          "meta": {
+            "deployment_uid": "ab74f84d-72b9-4fbc-aa4c-c9801b046919",
+            "difficulty": "hard",
+            "summary": "Pod mounts PVC with non-existent StorageClass",
+            "set": "eval"
+          },
+          "check": {
+            "exec_code": 0,
+            "raw": "HALO_CHECK={\"ready\": false, \"http_200\": false, \"codes\": [\"000\", \"000\"], \"broken\": true}\n",
+            "err": "",
+            "ready": false,
+            "http_200": false,
+            "codes": [
+              "000",
+              "000"
+            ],
+            "broken": true
+          }
+        }
+      ],
+      "passed": 3,
+      "failed": 0
+    },
+    {
+      "worker_id": 2,
+      "faults": [
+        "easy_03_service_selector",
+        "mid_08_bad_secret_key",
+        "hard_08_affinity_impossible"
+      ],
+      "sandbox_id": "211ea817-2b6b-42ab-8c3e-651fcb8bba1c",
+      "results": [
+        {
+          "fault": "easy_03_service_selector",
+          "ok": true,
+          "meta": {
+            "deployment_uid": "1497811b-e233-4889-a0ac-9c75f76ca0ed",
+            "difficulty": "easy",
+            "summary": "Service selector does not match pod labels",
+            "set": "eval"
+          },
+          "check": {
+            "exec_code": 0,
+            "raw": "HALO_CHECK={\"ready\": true, \"http_200\": false, \"codes\": [\"000\", \"000\"], \"broken\": true}\n",
+            "err": "",
+            "ready": true,
+            "http_200": false,
+            "codes": [
+              "000",
+              "000"
+            ],
+            "broken": true
+          }
+        },
+        {
+          "fault": "mid_08_bad_secret_key",
+          "ok": true,
+          "meta": {
+            "deployment_uid": "f9faba74-2412-475f-a33e-319ed7ebb084",
+            "difficulty": "mid",
+            "summary": "secretKeyRef points at a missing key",
+            "set": "eval"
+          },
+          "check": {
+            "exec_code": 0,
+            "raw": "HALO_CHECK={\"ready\": false, \"http_200\": false, \"codes\": [\"000\", \"000\"], \"broken\": true}\n",
+            "err": "",
+            "ready": false,
+            "http_200": false,
+            "codes": [
+              "000",
+              "000"
+            ],
+            "broken": true
+          }
+        },
+        {
+          "fault": "hard_08_affinity_impossible",
+          "ok": true,
+          "meta": {
+            "deployment_uid": "aba87b7b-860d-430d-90e8-0d87084e3e5a",
+            "difficulty": "hard",
+            "summary": "Required nodeAffinity cannot be satisfied",
+            "set": "eval"
+          },
+          "check": {
+            "exec_code": 0,
+            "raw": "HALO_CHECK={\"ready\": false, \"http_200\": false, \"codes\": [\"000\", \"000\"], \"broken\": true}\n",
+            "err": "",
+            "ready": false,
+            "http_200": false,
+            "codes": [
+              "000",
+              "000"
+            ],
+            "broken": true
+          }
+        }
+      ],
+      "passed": 3,
+      "failed": 0
+    },
+    {
+      "worker_id": 3,
+      "faults": [
+        "easy_04_node_selector",
+        "mid_09_replicas_zero",
+        "hard_09_quota_starvation"
+      ],
+      "sandbox_id": "588458ce-fc3f-4c9d-bb96-0e7352c84954",
+      "results": [
+        {
+          "fault": "easy_04_node_selector",
+          "ok": true,
+          "meta": {
+            "deployment_uid": "2594b6a3-46b6-404a-a5b5-3c6565c5b93f",
+            "difficulty": "easy",
+            "summary": "Impossible nodeSelector leaves pod Pending",
+            "set": "eval"
+          },
+          "check": {
+            "exec_code": 0,
+            "raw": "HALO_CHECK={\"ready\": false, \"http_200\": false, \"codes\": [\"000\", \"000\"], \"broken\": true}\n",
+            "err": "",
+            "ready": false,
+            "http_200": false,
+            "codes": [
+              "000",
+              "000"
+            ],
+            "broken": true
+          }
+        },
+        {
+          "fault": "mid_09_replicas_zero",
+          "ok": true,
+          "meta": {
+            "deployment_uid": "0cabea4c-c694-4a53-abd9-e0f7a8881611",
+            "difficulty": "mid",
+            "summary": "Deployment scaled to zero replicas",
+            "set": "eval"
+          },
+          "check": {
+            "exec_code": 0,
+            "raw": "HALO_CHECK={\"ready\": false, \"http_200\": false, \"codes\": [\"000\", \"000\"], \"broken\": true}\n",
+            "err": "",
+            "ready": false,
+            "http_200": false,
+            "codes": [
+              "000",
+              "000"
+            ],
+            "broken": true
+          }
+        },
+        {
+          "fault": "hard_09_quota_starvation",
+          "ok": true,
+          "meta": {
+            "deployment_uid": "4b874a16-b54a-4447-9c64-e2b4b0afc400",
+            "difficulty": "hard",
+            "summary": "ResourceQuota too tight for replacement pods",
+            "set": "eval"
+          },
+          "check": {
+            "exec_code": 0,
+            "raw": "HALO_CHECK={\"ready\": false, \"http_200\": false, \"codes\": [\"000\", \"000\"], \"broken\": true}\n",
+            "err": "",
+            "ready": false,
+            "http_200": false,
+            "codes": [
+              "000",
+              "000"
+            ],
+            "broken": true
+          }
+        }
+      ],
+      "passed": 3,
+      "failed": 0
+    },
+    {
+      "worker_id": 4,
+      "faults": [
+        "easy_05_service_target_port",
+        "mid_10_command_args",
+        "hard_10_label_drift"
+      ],
+      "sandbox_id": "60aea311-dfa8-4a8b-865a-3780eedb7cc7",
+      "results": [
+        {
+          "fault": "easy_05_service_target_port",
+          "ok": true,
+          "meta": {
+            "deployment_uid": "8d9a99da-c0b6-43f7-b7d2-a41e317754e2",
+            "difficulty": "easy",
+            "summary": "Service targetPort does not match container port",
+            "set": "eval"
+          },
+          "check": {
+            "exec_code": 0,
+            "raw": "HALO_CHECK={\"ready\": true, \"http_200\": false, \"codes\": [\"000\", \"000\"], \"broken\": true}\n",
+            "err": "",
+            "ready": true,
+            "http_200": false,
+            "codes": [
+              "000",
+              "000"
+            ],
+            "broken": true
+          }
+        },
+        {
+          "fault": "mid_10_command_args",
+          "ok": true,
+          "meta": {
+            "deployment_uid": "219a38c8-0cc9-4ac0-81f0-7ac1b2fd03f1",
+            "difficulty": "mid",
+            "summary": "nginx started with invalid config args",
+            "set": "eval"
+          },
+          "check": {
+            "exec_code": 0,
+            "raw": "HALO_CHECK={\"ready\": false, \"http_200\": false, \"codes\": [\"000\", \"000\"], \"broken\": true}\n",
+            "err": "",
+            "ready": false,
+            "http_200": false,
+            "codes": [
+              "000",
+              "000"
+            ],
+            "broken": true
+          }
+        },
+        {
+          "fault": "hard_10_label_drift",
+          "ok": false,
+          "error": "fault inject failed for hard_10_label_drift: exit 1",
+          "trace": "Traceback (most recent call last):\n  File \"C:\\Users\\91974\\desktop\\halo\\halo-private\\ft-gemma-k8s\\gym\\parallel_runner.py\", line 675, in _validate_one_fault\n    meta = host._run_fault_phases(sandbox, fault)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\91974\\Desktop\\halo\\halo-private\\ft-gemma-k8s\\gym\\setup_and_run.py\", line 740, in _run_fault_phases\n    raise RuntimeError(f\"fault inject failed for {fault}: exit {code}\")\nRuntimeError: fault inject failed for hard_10_label_drift: exit 1\n"
+        }
+      ],
+      "passed": 2,
+      "failed": 1
+    },
+    {
+      "worker_id": 5,
+      "faults": [
+        "mid_01_oom",
+        "hard_01_port_and_probe",
+        "insane_01_triple_fault"
+      ],
+      "sandbox_id": "53252313-b796-4a31-b960-4a99221dbc40",
+      "results": [
+        {
+          "fault": "mid_01_oom",
+          "ok": false,
+          "error": "fault reset failed (mid_01_oom): exit 1",
+          "trace": "Traceback (most recent call last):\n  File \"C:\\Users\\91974\\desktop\\halo\\halo-private\\ft-gemma-k8s\\gym\\parallel_runner.py\", line 675, in _validate_one_fault\n    meta = host._run_fault_phases(sandbox, fault)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\91974\\Desktop\\halo\\halo-private\\ft-gemma-k8s\\gym\\setup_and_run.py\", line 721, in _run_fault_phases\n    uid = apply_baseline_in_sandbox(sandbox, label=fault)\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\91974\\Desktop\\halo\\halo-private\\ft-gemma-k8s\\gym\\setup_and_run.py\", line 674, in apply_baseline_in_sandbox\n    raise RuntimeError(f\"fault reset failed ({label}): exit {code}\")\nRuntimeError: fault reset failed (mid_01_oom): exit 1\n"
+        },
+        {
+          "fault": "hard_01_port_and_probe",
+          "ok": false,
+          "error": "fault reset failed (hard_01_port_and_probe): exit 1",
+          "trace": "Traceback (most recent call last):\n  File \"C:\\Users\\91974\\desktop\\halo\\halo-private\\ft-gemma-k8s\\gym\\parallel_runner.py\", line 675, in _validate_one_fault\n    meta = host._run_fault_phases(sandbox, fault)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\91974\\Desktop\\halo\\halo-private\\ft-gemma-k8s\\gym\\setup_and_run.py\", line 721, in _run_fault_phases\n    uid = apply_baseline_in_sandbox(sandbox, label=fault)\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\91974\\Desktop\\halo\\halo-private\\ft-gemma-k8s\\gym\\setup_and_run.py\", line 674, in apply_baseline_in_sandbox\n    raise RuntimeError(f\"fault reset failed ({label}): exit {code}\")\nRuntimeError: fault reset failed (hard_01_port_and_probe): exit 1\n"
+        },
+        {
+          "fault": "insane_01_triple_fault",
+          "ok": false,
+          "error": "fault reset failed (insane_01_triple_fault): exit 1",
+          "trace": "Traceback (most recent call last):\n  File \"C:\\Users\\91974\\desktop\\halo\\halo-private\\ft-gemma-k8s\\gym\\parallel_runner.py\", line 675, in _validate_one_fault\n    meta = host._run_fault_phases(sandbox, fault)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\91974\\Desktop\\halo\\halo-private\\ft-gemma-k8s\\gym\\setup_and_run.py\", line 721, in _run_fault_phases\n    uid = apply_baseline_in_sandbox(sandbox, label=fault)\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\91974\\Desktop\\halo\\halo-private\\ft-gemma-k8s\\gym\\setup_and_run.py\", line 674, in apply_baseline_in_sandbox\n    raise RuntimeError(f\"fault reset failed ({label}): exit {code}\")\nRuntimeError: fault reset failed (insane_01_triple_fault): exit 1\n"
+        }
+      ],
+      "passed": 0,
+      "failed": 3
+    },
+    {
+      "worker_id": 6,
+      "faults": [
+        "mid_02_probe_path",
+        "hard_02_network_policy_deny",
+        "insane_02_conf_service_probe_init"
+      ],
+      "sandbox_id": "c4917047-41f7-4b74-8bcc-e46bc9c83bdc",
+      "results": [
+        {
+          "fault": "mid_02_probe_path",
+          "ok": true,
+          "meta": {
+            "deployment_uid": "9dec3be6-5707-45c0-93c3-b500e75388f2",
+            "difficulty": "mid",
+            "summary": "Readiness and liveness probes hit a missing path",
+            "set": "eval"
+          },
+          "check": {
+            "exec_code": 0,
+            "raw": "HALO_CHECK={\"ready\": false, \"http_200\": false, \"codes\": [\"000\", \"000\"], \"broken\": true}\n",
+            "err": "",
+            "ready": false,
+            "http_200": false,
+            "codes": [
+              "000",
+              "000"
+            ],
+            "broken": true
+          }
+        },
+        {
+          "fault": "hard_02_network_policy_deny",
+          "ok": false,
+          "error": "inject hard-check failed for hard_02_network_policy_deny: cluster still healthy (pod Ready + hosted HTTP 200). Agent will not start.\ncheck http://127.0.0.1:30080/ -> 200\n+ kubectl get deploy web-api -n prod-app -o jsonpath={.status.readyReplicas}\n+ kubectl get nodes -o jsonpath={.items[0].status.addresses[?(@.type==\"InternalIP\")].address}\n[fault_generator] health check http://127.0.0.1:30080/ -> 200\n+ kubectl get deploy web-api -n prod-app -o jsonpath={.status.readyReplicas}\n+ kubectl get nodes -o jsonpath={.items[0].status.addresses[?(@.type==\"InternalIP\")].address}\n[fault_generator] health check http://127.0.0.1:30080/ -> 200\n+ kubectl get deploy web-api -n prod-app -o jsonpath={.status.readyReplicas}\n+ kubectl get nodes -o jsonpath={.items[0].status.addresses[?(@.type==\"InternalIP\")].address}\n[fault_generator] health check http://127.0.0.1:30080/ -> 200\n+ kubectl get deploy web-api -n prod-app -o jsonpath={.status.readyReplicas}\n+ kubectl get nodes -o jsonpath={.items[0].status.addresses[?(@.type==\"InternalIP\")].address}\n[fault_generator] health check http://127.0.0.1:30080/ -> 200\nHALO_PHASE=inject_not_broken inject hard_02_network_policy_deny did not break the workload (still pod_healthy=True hosted=True). Refusing to start the agent on a green cluster.\n+ kubectl get deploy web-api -n prod-app -o jsonpath={.status.readyReplicas}\n+ kubectl get nodes -o jsonpath={.items[0].status.addresses[?(@.type==\"InternalIP\")].address}\n[fault_generator] health check http://127.0.0.1:30080/ -> 200\nHALO_HEALTH={\"pod_healthy\": true, \"pod_ready\": true, \"hosted\": true, \"http_200\": true, \"healthy\": true, \"broken\": false}\n",
+          "trace": "heck http://127.0.0.1:30080/ -> 200\n+ kubectl get deploy web-api -n prod-app -o jsonpath={.status.readyReplicas}\n+ kubectl get nodes -o jsonpath={.items[0].status.addresses[?(@.type==\"InternalIP\")].address}\n[fault_generator] health check http://127.0.0.1:30080/ -> 200\n+ kubectl get deploy web-api -n prod-app -o jsonpath={.status.readyReplicas}\n+ kubectl get nodes -o jsonpath={.items[0].status.addresses[?(@.type==\"InternalIP\")].address}\n[fault_generator] health check http://127.0.0.1:30080/ -> 200\n+ kubectl get deploy web-api -n prod-app -o jsonpath={.status.readyReplicas}\n+ kubectl get nodes -o jsonpath={.items[0].status.addresses[?(@.type==\"InternalIP\")].address}\n[fault_generator] health check http://127.0.0.1:30080/ -> 200\n+ kubectl get deploy web-api -n prod-app -o jsonpath={.status.readyReplicas}\n+ kubectl get nodes -o jsonpath={.items[0].status.addresses[?(@.type==\"InternalIP\")].address}\n[fault_generator] health check http://127.0.0.1:30080/ -> 200\nHALO_PHASE=inject_not_broken inject hard_02_network_policy_deny did not break the workload (still pod_healthy=True hosted=True). Refusing to start the agent on a green cluster.\n+ kubectl get deploy web-api -n prod-app -o jsonpath={.status.readyReplicas}\n+ kubectl get nodes -o jsonpath={.items[0].status.addresses[?(@.type==\"InternalIP\")].address}\n[fault_generator] health check http://127.0.0.1:30080/ -> 200\nHALO_HEALTH={\"pod_healthy\": true, \"pod_ready\": true, \"hosted\": true, \"http_200\": true, \"healthy\": true, \"broken\": false}\n\n"
+        },
+        {
+          "fault": "insane_02_conf_service_probe_init",
+          "ok": true,
+          "meta": {
+            "deployment_uid": "c4f9d517-40ee-4b81-8ecc-231acdb55f01",
+            "difficulty": "insane",
+            "summary": "Wrong listen port + init failure + probe/service port confusion",
+            "set": "eval"
+          },
+          "check": {
+            "exec_code": 0,
+            "raw": "HALO_CHECK={\"ready\": false, \"http_200\": false, \"codes\": [\"000\", \"000\"], \"broken\": true}\n",
+            "err": "",
+            "ready": false,
+            "http_200": false,
+            "codes": [
+              "000",
+              "000"
+            ],
+            "broken": true
+          }
+        }
+      ],
+      "passed": 2,
+      "failed": 1
+    },
+    {
+      "worker_id": 7,
+      "faults": [
+        "mid_03_readiness_only",
+        "hard_03_sidecar_crash",
+        "insane_03_netpol_and_rbac_sa"
+      ],
+      "sandbox_id": "e928e1eb-9aa0-4189-928a-e75247b3ddd2",
+      "results": [
+        {
+          "fault": "mid_03_readiness_only",
+          "ok": false,
+          "error": "fault reset failed (mid_03_readiness_only): exit 1",
+          "trace": "Traceback (most recent call last):\n  File \"C:\\Users\\91974\\desktop\\halo\\halo-private\\ft-gemma-k8s\\gym\\parallel_runner.py\", line 675, in _validate_one_fault\n    meta = host._run_fault_phases(sandbox, fault)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\91974\\Desktop\\halo\\halo-private\\ft-gemma-k8s\\gym\\setup_and_run.py\", line 721, in _run_fault_phases\n    uid = apply_baseline_in_sandbox(sandbox, label=fault)\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\91974\\Desktop\\halo\\halo-private\\ft-gemma-k8s\\gym\\setup_and_run.py\", line 674, in apply_baseline_in_sandbox\n    raise RuntimeError(f\"fault reset failed ({label}): exit {code}\")\nRuntimeError: fault reset failed (mid_03_readiness_only): exit 1\n"
+        },
+        {
+          "fault": "hard_03_sidecar_crash",
+          "ok": false,
+          "error": "fault reset failed (hard_03_sidecar_crash): exit 1",
+          "trace": "Traceback (most recent call last):\n  File \"C:\\Users\\91974\\desktop\\halo\\halo-private\\ft-gemma-k8s\\gym\\parallel_runner.py\", line 675, in _validate_one_fault\n    meta = host._run_fault_phases(sandbox, fault)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\91974\\Desktop\\halo\\halo-private\\ft-gemma-k8s\\gym\\setup_and_run.py\", line 721, in _run_fault_phases\n    uid = apply_baseline_in_sandbox(sandbox, label=fault)\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\91974\\Desktop\\halo\\halo-private\\ft-gemma-k8s\\gym\\setup_and_run.py\", line 674, in apply_baseline_in_sandbox\n    raise RuntimeError(f\"fault reset failed ({label}): exit {code}\")\nRuntimeError: fault reset failed (hard_03_sidecar_crash): exit 1\n"
+        },
+        {
+          "fault": "insane_03_netpol_and_rbac_sa",
+          "ok": false,
+          "error": "fault reset failed (insane_03_netpol_and_rbac_sa): exit 1",
+          "trace": "Traceback (most recent call last):\n  File \"C:\\Users\\91974\\desktop\\halo\\halo-private\\ft-gemma-k8s\\gym\\parallel_runner.py\", line 675, in _validate_one_fault\n    meta = host._run_fault_phases(sandbox, fault)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\91974\\Desktop\\halo\\halo-private\\ft-gemma-k8s\\gym\\setup_and_run.py\", line 721, in _run_fault_phases\n    uid = apply_baseline_in_sandbox(sandbox, label=fault)\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\91974\\Desktop\\halo\\halo-private\\ft-gemma-k8s\\gym\\setup_and_run.py\", line 674, in apply_baseline_in_sandbox\n    raise RuntimeError(f\"fault reset failed ({label}): exit {code}\")\nRuntimeError: fault reset failed (insane_03_netpol_and_rbac_sa): exit 1\n"
+        }
+      ],
+      "passed": 0,
+      "failed": 3
+    },
+    {
+      "worker_id": 8,
+      "faults": [
+        "mid_04_init_crash",
+        "hard_04_init_and_probe",
+        "insane_04_split_brain_services"
+      ],
+      "sandbox_id": "4436de27-befa-4c2c-82ec-158b055fc46f",
+      "results": [
+        {
+          "fault": "mid_04_init_crash",
+          "ok": true,
+          "meta": {
+            "deployment_uid": "d1cb0eb2-a11d-439b-aa10-98de31522555",
+            "difficulty": "mid",
+            "summary": "Init container crashes before main starts",
+            "set": "eval"
+          },
+          "check": {
+            "exec_code": 0,
+            "raw": "HALO_CHECK={\"ready\": false, \"http_200\": false, \"codes\": [\"000\", \"000\"], \"broken\": true}\n",
+            "err": "",
+            "ready": false,
+            "http_200": false,
+            "codes": [
+              "000",
+              "000"
+            ],
+            "broken": true
+          }
+        },
+        {
+          "fault": "hard_04_init_and_probe",
+          "ok": true,
+          "meta": {
+            "deployment_uid": "2b420942-950f-4b80-8cea-5f2468481022",
+            "difficulty": "hard",
+            "summary": "Init crash plus wrong readiness path",
+            "set": "eval"
+          },
+          "check": {
+            "exec_code": 0,
+            "raw": "HALO_CHECK={\"ready\": false, \"http_200\": false, \"codes\": [\"000\", \"000\"], \"broken\": true}\n",
+            "err": "",
+            "ready": false,
+            "http_200": false,
+            "codes": [
+              "000",
+              "000"
+            ],
+            "broken": true
+          }
+        },
+        {
+          "fault": "insane_04_split_brain_services",
+          "ok": false,
+          "error": "fault inject failed for insane_04_split_brain_services: exit 1",
+          "trace": "Traceback (most recent call last):\n  File \"C:\\Users\\91974\\desktop\\halo\\halo-private\\ft-gemma-k8s\\gym\\parallel_runner.py\", line 675, in _validate_one_fault\n    meta = host._run_fault_phases(sandbox, fault)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\91974\\Desktop\\halo\\halo-private\\ft-gemma-k8s\\gym\\setup_and_run.py\", line 740, in _run_fault_phases\n    raise RuntimeError(f\"fault inject failed for {fault}: exit {code}\")\nRuntimeError: fault inject failed for insane_04_split_brain_services: exit 1\n"
+        }
+      ],
+      "passed": 2,
+      "failed": 1
+    },
+    {
+      "worker_id": 9,
+      "faults": [
+        "mid_05_nginx_conf_listen",
+        "hard_05_nginx_root_500",
+        "insane_05_cascading_quota_oom_probe"
+      ],
+      "sandbox_id": "430ceade-6dda-4d8b-bcdc-24f6e0563bf7",
+      "results": [
+        {
+          "fault": "mid_05_nginx_conf_listen",
+          "ok": true,
+          "meta": {
+            "deployment_uid": "8a451ba8-393e-437f-a4af-325af641cd40",
+            "difficulty": "mid",
+            "summary": "nginx listens on 8080 while Service expects 80",
+            "set": "eval"
+          },
+          "check": {
+            "exec_code": 0,
+            "raw": "HALO_CHECK={\"ready\": false, \"http_200\": false, \"codes\": [\"000\", \"000\"], \"broken\": true}\n",
+            "err": "",
+            "ready": false,
+            "http_200": false,
+            "codes": [
+              "000",
+              "000"
+            ],
+            "broken": true
+          }
+        },
+        {
+          "fault": "hard_05_nginx_root_500",
+          "ok": true,
+          "meta": {
+            "deployment_uid": "93cc882f-db00-475a-ac2b-575f08c26da7",
+            "difficulty": "hard",
+            "summary": "nginx / returns 500 while /healthz is fine",
+            "set": "eval"
+          },
+          "check": {
+            "exec_code": 0,
+            "raw": "HALO_CHECK={\"ready\": false, \"http_200\": false, \"codes\": [\"000\", \"000\"], \"broken\": true}\n",
+            "err": "",
+            "ready": false,
+            "http_200": false,
+            "codes": [
+              "000",
+              "000"
+            ],
+            "broken": true
+          }
+        },
+        {
+          "fault": "insane_05_cascading_quota_oom_probe",
+          "ok": true,
+          "meta": {
+            "deployment_uid": "9a9b2545-4149-4246-9e94-b1f12d733afc",
+            "difficulty": "insane",
+            "summary": "Tight quota + OOM-prone limits + failing readiness",
+            "set": "eval"
+          },
+          "check": {
+            "exec_code": 0,
+            "raw": "HALO_CHECK={\"ready\": false, \"http_200\": false, \"codes\": [\"000\", \"000\"], \"broken\": true}\n",
+            "err": "",
+            "ready": false,
+            "http_200": false,
+            "codes": [
+              "000",
+              "000"
+            ],
+            "broken": true
+          }
+        }
+      ],
+      "passed": 3,
+      "failed": 0
+    }
+  ]
+}
