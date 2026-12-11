@@ -9,7 +9,7 @@ update this file in the same commit as the manifest, and state no number here th
 - Model: google/gemma-3-12b-it
 - Category (optimization tracks): <!-- data-processing | tokenization | sft-step-time | async-rl | weight-sync | other -->
 - Reference row (optimization tracks): <!-- the row ID, the same value as extra.reference_row in submission.yaml -->
-- Best-use tracks: baseten, white-circle
+- Best-use tracks: openrouter, white-circle
 - Team lead: @abhiyaligar
 - Branch of the public fork that holds the final code: work
 

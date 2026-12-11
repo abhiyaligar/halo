@@ -1,0 +1,184 @@
+#!/usr/bin/env python3
+"""In-sandbox suite orchestrator — keeps running if the laptop host disconnects.
+
+Runs fault inject + sandbox_agent for each scenario, always with reveal_fault=false.
+Writes progress under /tmp/halo_suite/.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+import fault_generator as fg
+import sandbox_agent as agent
+
+SUITE_DIR = Path("/tmp/halo_suite")
+PROGRESS_PATH = SUITE_DIR / "progress.jsonl"
+REPORT_PATH = SUITE_DIR / "report.json"
+STATUS_PATH = SUITE_DIR / "status.json"
+LOG_PATH = SUITE_DIR / "suite.log"
+
+
+def _log(msg: str) -> None:
+    line = f"[{time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}] {msg}"
+    print(line, flush=True)
+    SUITE_DIR.mkdir(parents=True, exist_ok=True)
+    with LOG_PATH.open("a", encoding="utf-8") as fh:
+        fh.write(line + "\n")
+
+
+def _write_status(**fields: Any) -> None:
+    SUITE_DIR.mkdir(parents=True, exist_ok=True)
+    payload = {"updated_at": time.time(), **fields}
+    STATUS_PATH.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+
+
+def _run_fault_local(fault: str) -> str:
+    """Reset/apply/wait/inject in-process (no Daytona proxy). Returns deployment UID."""
+    fg.reset_namespace()
+    fg.apply_yaml(fg.baseline_manifest())
+    fg.wait_for_ready(timeout_s=180)
+    uid = fg.deployment_uid()
+    inject = fg.SCENARIOS[fault]["inject"]
+    inject()
+    time.sleep(5)
+    return uid
+
+
+def _run_agent(
+    *,
+    fault: str,
+    uid: str,
+    difficulty: str,
+    agent_mode: str,
+) -> dict[str, Any]:
+    env = os.environ.copy()
+    cmd = [
+        sys.executable,
+        str(Path(__file__).resolve().parent / "sandbox_agent.py"),
+        "--fault-family",
+        fault,
+        "--deployment-uid",
+        uid,
+        "--difficulty",
+        difficulty,
+        "--reveal-fault",
+        "false",
+        "--summary",
+        "",
+        "--mode",
+        agent_mode,
+    ]
+    proc = subprocess.run(cmd, text=True, capture_output=True, check=False, env=env)
+    out = (proc.stdout or "") + "\n" + (proc.stderr or "")
+    for line in out.splitlines():
+        if line.startswith("HALO_AGENT_RESULT="):
+            return json.loads(line[len("HALO_AGENT_RESULT=") :])
+    raise RuntimeError(
+        f"agent produced no HALO_AGENT_RESULT for {fault} (exit={proc.returncode}). "
+        f"Tail:\n{out[-2000:]}"
+    )
+
+
+def run_suite(*, faults: list[str], agent_mode: str) -> dict[str, Any]:
+    SUITE_DIR.mkdir(parents=True, exist_ok=True)
+    if PROGRESS_PATH.exists():
+        PROGRESS_PATH.unlink()
+    results: list[dict[str, Any]] = []
+    _write_status(state="running", total=len(faults), completed=0, current=None)
+    _log(f"suite start mode={agent_mode} episodes={len(faults)} reveal=false")
+
+    for idx, fault in enumerate(faults, start=1):
+        difficulty = fg.SCENARIOS[fault]["difficulty"]
+        _write_status(
+            state="running",
+            total=len(faults),
+            completed=idx - 1,
+            current=fault,
+            difficulty=difficulty,
+        )
+        _log(f"=== [{idx}/{len(faults)}] {fault} ({difficulty}) ===")
+        row: dict[str, Any] = {
+            "fault_family": fault,
+            "difficulty": difficulty,
+            "reveal_fault": False,
+        }
+        try:
+            uid = _run_fault_local(fault)
+            _log(f"injected {fault}; uid={uid}")
+            payload = _run_agent(
+                fault=fault,
+                uid=uid,
+                difficulty=difficulty,
+                agent_mode=agent_mode,
+            )
+            row.update(
+                {
+                    "success": bool(payload.get("success")),
+                    "reward": payload.get("reward"),
+                    "turns": payload.get("turns"),
+                    "session_id": payload.get("session_id"),
+                    "error": payload.get("error"),
+                    "verifier": payload.get("verifier"),
+                }
+            )
+            episode_path = SUITE_DIR / f"episode_{fault}.json"
+            episode_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+            _log(
+                f"done {fault}: success={row['success']} reward={row.get('reward')} "
+                f"turns={row.get('turns')}"
+            )
+        except Exception as exc:  # noqa: BLE001 — continue remaining scenarios
+            row.update({"success": False, "reward": 0.0, "error": str(exc)})
+            _log(f"FAILED {fault}: {exc}")
+        results.append(row)
+        with PROGRESS_PATH.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+    passed = sum(1 for r in results if r.get("success"))
+    report = {
+        "mode": agent_mode,
+        "reveal_fault": False,
+        "episodes": len(results),
+        "passed": passed,
+        "failed": len(results) - passed,
+        "results": results,
+    }
+    REPORT_PATH.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    _write_status(state="done", total=len(faults), completed=len(results), current=None, report=str(REPORT_PATH))
+    _log(f"suite complete passed={passed}/{len(results)} report={REPORT_PATH}")
+    print(f"HALO_SUITE_RESULT={json.dumps(report)}", flush=True)
+    return report
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--faults",
+        default="",
+        help="comma-separated scenario ids (default: full catalog order)",
+    )
+    parser.add_argument("--mode", choices=("baseline", "teacher"), default="baseline")
+    args = parser.parse_args(argv)
+    if args.faults.strip():
+        faults = [f.strip() for f in args.faults.split(",") if f.strip()]
+    else:
+        faults = list(fg.scenario_ids())
+    unknown = [f for f in faults if f not in fg.SCENARIOS]
+    if unknown:
+        raise SystemExit(f"unknown scenarios: {', '.join(unknown)}")
+    # Keep import of agent module for path/side-effect sanity; episode runs via subprocess.
+    _ = agent.MAX_STEPS
+    run_suite(faults=faults, agent_mode=args.mode)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

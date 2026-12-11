@@ -1,0 +1,569 @@
+{
+  "mode": "baseline",
+  "reveal_fault": false,
+  "episodes": 30,
+  "passed": 10,
+  "failed": 20,
+  "results": [
+    {
+      "fault_family": "easy_01_image_pull",
+      "difficulty": "easy",
+      "reveal_fault": false,
+      "success": true,
+      "reward": 1.0,
+      "turns": 45,
+      "session_id": "108a9e182ec64ef4a9ccc781d810b953",
+      "error": null,
+      "verifier": {
+        "success": true,
+        "deployment_uid_unchanged": true,
+        "deployment_uid_before": "b995d2e7-1117-42f5-8930-42739e298e91",
+        "deployment_uid_after": "b995d2e7-1117-42f5-8930-42739e298e91",
+        "pod_ready": true,
+        "http_200": true,
+        "reward": 1.0
+      }
+    },
+    {
+      "fault_family": "easy_02_crash_loop",
+      "difficulty": "easy",
+      "reveal_fault": false,
+      "success": false,
+      "reward": 0.0,
+      "turns": 15,
+      "session_id": "12c12ff868bc4fb8bc442a7728f9d86f",
+      "error": null,
+      "verifier": {
+        "success": false,
+        "deployment_uid_unchanged": true,
+        "deployment_uid_before": "9db511a2-55f7-4255-92d8-8c31bec076d9",
+        "deployment_uid_after": "9db511a2-55f7-4255-92d8-8c31bec076d9",
+        "pod_ready": false,
+        "http_200": false,
+        "reward": 0.0,
+        "note": "agent claimed FIXED but verifier failed"
+      }
+    },
+    {
+      "fault_family": "easy_03_service_selector",
+      "difficulty": "easy",
+      "reveal_fault": false,
+      "success": true,
+      "reward": 1.0,
+      "turns": 2,
+      "session_id": "cde2a1247dac40168fa58f8fa6861b26",
+      "error": null,
+      "verifier": {
+        "success": true,
+        "deployment_uid_unchanged": true,
+        "deployment_uid_before": "a37edc20-2c2a-4778-b2c4-9b863292ab62",
+        "deployment_uid_after": "a37edc20-2c2a-4778-b2c4-9b863292ab62",
+        "pod_ready": true,
+        "http_200": true,
+        "reward": 1.0
+      }
+    },
+    {
+      "fault_family": "easy_04_node_selector",
+      "difficulty": "easy",
+      "reveal_fault": false,
+      "success": false,
+      "reward": 0.0,
+      "turns": 3,
+      "session_id": "22dad90adaeb43eb8229ef756329de33",
+      "error": null,
+      "verifier": {
+        "success": false,
+        "deployment_uid_unchanged": true,
+        "deployment_uid_before": "b2e5d100-f345-48cc-a389-6a9b101191e4",
+        "deployment_uid_after": "b2e5d100-f345-48cc-a389-6a9b101191e4",
+        "pod_ready": false,
+        "http_200": false,
+        "reward": 0.0,
+        "note": "stopped by wall clock (2400s)"
+      }
+    },
+    {
+      "fault_family": "easy_05_service_target_port",
+      "difficulty": "easy",
+      "reveal_fault": false,
+      "success": true,
+      "reward": 1.0,
+      "turns": 2,
+      "session_id": "099436d6960e4c97ba0371547a29cb33",
+      "error": null,
+      "verifier": {
+        "success": true,
+        "deployment_uid_unchanged": true,
+        "deployment_uid_before": "c4ac5c62-4efb-4627-ab40-7da30857c468",
+        "deployment_uid_after": "c4ac5c62-4efb-4627-ab40-7da30857c468",
+        "pod_ready": true,
+        "http_200": true,
+        "reward": 1.0
+      }
+    },
+    {
+      "fault_family": "mid_01_oom",
+      "difficulty": "mid",
+      "reveal_fault": false,
+      "success": false,
+      "reward": 0.0,
+      "turns": 41,
+      "session_id": "467dff6410154ea28494ab3aa8857da3",
+      "error": null,
+      "verifier": {
+        "success": false,
+        "deployment_uid_unchanged": true,
+        "deployment_uid_before": "c0a541db-e856-4829-8486-f915c25fafde",
+        "deployment_uid_after": "c0a541db-e856-4829-8486-f915c25fafde",
+        "pod_ready": false,
+        "http_200": false,
+        "reward": 0.0,
+        "note": "agent claimed FIXED but verifier failed"
+      }
+    },
+    {
+      "fault_family": "mid_02_probe_path",
+      "difficulty": "mid",
+      "reveal_fault": false,
+      "success": true,
+      "reward": 1.0,
+      "turns": 11,
+      "session_id": "396f44c56db04560acc9a8da41a299bf",
+      "error": null,
+      "verifier": {
+        "success": true,
+        "deployment_uid_unchanged": true,
+        "deployment_uid_before": "51d6ec21-cb56-4cbb-88a5-e99215382df0",
+        "deployment_uid_after": "51d6ec21-cb56-4cbb-88a5-e99215382df0",
+        "pod_ready": true,
+        "http_200": true,
+        "reward": 1.0
+      }
+    },
+    {
+      "fault_family": "mid_03_readiness_only",
+      "difficulty": "mid",
+      "reveal_fault": false,
+      "success": true,
+      "reward": 1.0,
+      "turns": 12,
+      "session_id": "21dad3306beb4d9db8cf187b05f34904",
+      "error": null,
+      "verifier": {
+        "success": true,
+        "deployment_uid_unchanged": true,
+        "deployment_uid_before": "6175e286-eca1-4163-8fec-fcd76c47a6ce",
+        "deployment_uid_after": "6175e286-eca1-4163-8fec-fcd76c47a6ce",
+        "pod_ready": true,
+        "http_200": true,
+        "reward": 1.0
+      }
+    },
+    {
+      "fault_family": "mid_04_init_crash",
+      "difficulty": "mid",
+      "reveal_fault": false,
+      "success": false,
+      "reward": 0.0,
+      "turns": 250,
+      "session_id": "9784bc5456774fc1bce7855b8898f832",
+      "error": null,
+      "verifier": {
+        "success": false,
+        "deployment_uid_unchanged": true,
+        "deployment_uid_before": "e27f1e0d-88b7-4076-8950-d204059262b8",
+        "deployment_uid_after": "e27f1e0d-88b7-4076-8950-d204059262b8",
+        "pod_ready": false,
+        "http_200": false,
+        "reward": 0.0
+      }
+    },
+    {
+      "fault_family": "mid_05_nginx_conf_listen",
+      "difficulty": "mid",
+      "reveal_fault": false,
+      "success": false,
+      "reward": 0.0,
+      "turns": 69,
+      "session_id": "450006fe0f804764b4d7987b6f6c00c1",
+      "error": null,
+      "verifier": {
+        "success": false,
+        "deployment_uid_unchanged": true,
+        "deployment_uid_before": "0b8a36d6-6b2e-4ff8-8c31-2bac67baa804",
+        "deployment_uid_after": "0b8a36d6-6b2e-4ff8-8c31-2bac67baa804",
+        "pod_ready": false,
+        "http_200": false,
+        "reward": 0.0,
+        "note": "agent claimed FIXED but verifier failed"
+      }
+    },
+    {
+      "fault_family": "mid_06_missing_configmap_ref",
+      "difficulty": "mid",
+      "reveal_fault": false,
+      "success": false,
+      "reward": 0.0,
+      "turns": 36,
+      "session_id": "4fd04f52c85d41abaa5d92319ec89e42",
+      "error": null,
+      "verifier": {
+        "success": false,
+        "deployment_uid_unchanged": true,
+        "deployment_uid_before": "ade402c8-f6b8-434c-9d38-66f420f99c31",
+        "deployment_uid_after": "ade402c8-f6b8-434c-9d38-66f420f99c31",
+        "pod_ready": false,
+        "http_200": false,
+        "reward": 0.0,
+        "note": "agent claimed FIXED but verifier failed"
+      }
+    },
+    {
+      "fault_family": "mid_07_missing_service_account",
+      "difficulty": "mid",
+      "reveal_fault": false,
+      "success": true,
+      "reward": 1.0,
+      "turns": 26,
+      "session_id": "c7ef38bea60b46eb8f8ee33593394397",
+      "error": null,
+      "verifier": {
+        "success": true,
+        "deployment_uid_unchanged": true,
+        "deployment_uid_before": "47bce2b5-0a39-413b-b4ea-1824aaa269b9",
+        "deployment_uid_after": "47bce2b5-0a39-413b-b4ea-1824aaa269b9",
+        "pod_ready": true,
+        "http_200": true,
+        "reward": 1.0
+      }
+    },
+    {
+      "fault_family": "mid_08_bad_secret_key",
+      "difficulty": "mid",
+      "reveal_fault": false,
+      "success": false,
+      "reward": 0.0,
+      "turns": 250,
+      "session_id": "0d3331d72abd4d59a86fe23e280fb476",
+      "error": null,
+      "verifier": {
+        "success": false,
+        "deployment_uid_unchanged": true,
+        "deployment_uid_before": "abf7baa5-e7a2-4e9b-8aef-6ae020c87780",
+        "deployment_uid_after": "abf7baa5-e7a2-4e9b-8aef-6ae020c87780",
+        "pod_ready": false,
+        "http_200": false,
+        "reward": 0.0
+      }
+    },
+    {
+      "fault_family": "mid_09_replicas_zero",
+      "difficulty": "mid",
+      "reveal_fault": false,
+      "success": true,
+      "reward": 1.0,
+      "turns": 32,
+      "session_id": "a92d396ccc374eb28cb2852ca00095a8",
+      "error": null,
+      "verifier": {
+        "success": true,
+        "deployment_uid_unchanged": true,
+        "deployment_uid_before": "968d9f28-ae29-4cf2-99ac-07ec01a46be1",
+        "deployment_uid_after": "968d9f28-ae29-4cf2-99ac-07ec01a46be1",
+        "pod_ready": true,
+        "http_200": true,
+        "reward": 1.0
+      }
+    },
+    {
+      "fault_family": "mid_10_command_args",
+      "difficulty": "mid",
+      "reveal_fault": false,
+      "success": false,
+      "reward": 0.0,
+      "turns": 14,
+      "session_id": "87334db3ba4f4f59b0306f975dac227e",
+      "error": null,
+      "verifier": {
+        "success": false,
+        "deployment_uid_unchanged": true,
+        "deployment_uid_before": "4543a852-0605-4b1a-8e97-793eed4354bd",
+        "deployment_uid_after": "4543a852-0605-4b1a-8e97-793eed4354bd",
+        "pod_ready": false,
+        "http_200": false,
+        "reward": 0.0,
+        "note": "stopped by wall clock (2400s)"
+      }
+    },
+    {
+      "fault_family": "hard_01_port_and_probe",
+      "difficulty": "hard",
+      "reveal_fault": false,
+      "success": false,
+      "reward": 0.0,
+      "turns": 250,
+      "session_id": "46bab92483474fbb938195a883f545e4",
+      "error": null,
+      "verifier": {
+        "success": false,
+        "deployment_uid_unchanged": true,
+        "deployment_uid_before": "f99fe496-a073-4d05-bcd2-541958844a70",
+        "deployment_uid_after": "f99fe496-a073-4d05-bcd2-541958844a70",
+        "pod_ready": false,
+        "http_200": false,
+        "reward": 0.0
+      }
+    },
+    {
+      "fault_family": "hard_02_network_policy_deny",
+      "difficulty": "hard",
+      "reveal_fault": false,
+      "success": true,
+      "reward": 1.0,
+      "turns": 2,
+      "session_id": "071b50f69b3c445ca52594256aff0c67",
+      "error": null,
+      "verifier": {
+        "success": true,
+        "deployment_uid_unchanged": true,
+        "deployment_uid_before": "af6b5d54-afc5-4841-beeb-46663e37988c",
+        "deployment_uid_after": "af6b5d54-afc5-4841-beeb-46663e37988c",
+        "pod_ready": true,
+        "http_200": true,
+        "reward": 1.0
+      }
+    },
+    {
+      "fault_family": "hard_03_sidecar_crash",
+      "difficulty": "hard",
+      "reveal_fault": false,
+      "success": false,
+      "reward": 0.0,
+      "turns": 13,
+      "session_id": "40ea7c293a6a47e99ce0a4cc7e053274",
+      "error": null,
+      "verifier": {
+        "success": false,
+        "deployment_uid_unchanged": true,
+        "deployment_uid_before": "1b34ae83-eb22-4217-8ace-37cd56c6e9d3",
+        "deployment_uid_after": "1b34ae83-eb22-4217-8ace-37cd56c6e9d3",
+        "pod_ready": false,
+        "http_200": true,
+        "reward": 0.0,
+        "note": "agent claimed FIXED but verifier failed"
+      }
+    },
+    {
+      "fault_family": "hard_04_init_and_probe",
+      "difficulty": "hard",
+      "reveal_fault": false,
+      "success": false,
+      "reward": 0.0,
+      "turns": 250,
+      "session_id": "d7616027479b48bc934ac3defbf58b26",
+      "error": null,
+      "verifier": {
+        "success": false,
+        "deployment_uid_unchanged": true,
+        "deployment_uid_before": "1adb60fe-a565-494b-853f-a6db70e441f7",
+        "deployment_uid_after": "1adb60fe-a565-494b-853f-a6db70e441f7",
+        "pod_ready": false,
+        "http_200": false,
+        "reward": 0.0
+      }
+    },
+    {
+      "fault_family": "hard_05_nginx_root_500",
+      "difficulty": "hard",
+      "reveal_fault": false,
+      "success": false,
+      "reward": 0.0,
+      "turns": 250,
+      "session_id": "1275be4388964d8d8ca26641509959f5",
+      "error": null,
+      "verifier": {
+        "success": false,
+        "deployment_uid_unchanged": true,
+        "deployment_uid_before": "f6fdac07-a1fb-4db9-bcbe-b3ea962bc5f3",
+        "deployment_uid_after": "f6fdac07-a1fb-4db9-bcbe-b3ea962bc5f3",
+        "pod_ready": true,
+        "http_200": false,
+        "reward": 0.0
+      }
+    },
+    {
+      "fault_family": "hard_06_canary_selector_trap",
+      "difficulty": "hard",
+      "reveal_fault": false,
+      "success": true,
+      "reward": 1.0,
+      "turns": 2,
+      "session_id": "a0c617dae3004a4196fc33c298017a5f",
+      "error": null,
+      "verifier": {
+        "success": true,
+        "deployment_uid_unchanged": true,
+        "deployment_uid_before": "36f52d7a-dcc2-491b-adc1-8fa847f98fe3",
+        "deployment_uid_after": "36f52d7a-dcc2-491b-adc1-8fa847f98fe3",
+        "pod_ready": true,
+        "http_200": true,
+        "reward": 1.0
+      }
+    },
+    {
+      "fault_family": "hard_07_pvc_pending",
+      "difficulty": "hard",
+      "reveal_fault": false,
+      "success": false,
+      "reward": 0.0,
+      "turns": 147,
+      "session_id": "59e3f0066c67489189403876a671e8c4",
+      "error": null,
+      "verifier": {
+        "success": false,
+        "deployment_uid_unchanged": true,
+        "deployment_uid_before": "d7d46da7-2214-4a73-8670-d04598732dc1",
+        "deployment_uid_after": "d7d46da7-2214-4a73-8670-d04598732dc1",
+        "pod_ready": false,
+        "http_200": false,
+        "reward": 0.0,
+        "note": "stopped by wall clock (2400s)"
+      }
+    },
+    {
+      "fault_family": "hard_08_affinity_impossible",
+      "difficulty": "hard",
+      "reveal_fault": false,
+      "success": false,
+      "reward": 0.0,
+      "turns": 250,
+      "session_id": "0e7c5f0af6564691bf9aff619aa35c89",
+      "error": null,
+      "verifier": {
+        "success": false,
+        "deployment_uid_unchanged": true,
+        "deployment_uid_before": "69e4a8db-f9e7-4af0-80a6-a850f136c663",
+        "deployment_uid_after": "69e4a8db-f9e7-4af0-80a6-a850f136c663",
+        "pod_ready": false,
+        "http_200": false,
+        "reward": 0.0
+      }
+    },
+    {
+      "fault_family": "hard_09_quota_starvation",
+      "difficulty": "hard",
+      "reveal_fault": false,
+      "success": true,
+      "reward": 1.0,
+      "turns": 3,
+      "session_id": "8747df39344140bba93b1589fb81276f",
+      "error": null,
+      "verifier": {
+        "success": true,
+        "deployment_uid_unchanged": true,
+        "deployment_uid_before": "238f60d5-2cb7-4dae-842e-db9f72c0db61",
+        "deployment_uid_after": "238f60d5-2cb7-4dae-842e-db9f72c0db61",
+        "pod_ready": true,
+        "http_200": true,
+        "reward": 1.0
+      }
+    },
+    {
+      "fault_family": "hard_10_label_drift",
+      "difficulty": "hard",
+      "reveal_fault": false,
+      "success": false,
+      "reward": 0.0,
+      "error": "command failed (1): kubectl patch deploy web-api -n prod-app --type strategic -p {\"spec\": {\"template\": {\"metadata\": {\"labels\": {\"app\": \"web-api-v2\", \"tier\": \"api\"}}, \"spec\": {\"containers\": [{\"name\": \"web\"}]}}}}\nThe Deployment \"web-api\" is invalid: spec.template.metadata.labels: Invalid value: map[string]string{\"app\":\"web-api-v2\", \"tier\":\"api\"}: `selector` does not match template `labels`"
+    },
+    {
+      "fault_family": "insane_01_triple_fault",
+      "difficulty": "insane",
+      "reveal_fault": false,
+      "success": false,
+      "reward": 0.0,
+      "turns": 50,
+      "session_id": "72fefdaae7fb41c8b045e2a515d047eb",
+      "error": null,
+      "verifier": {
+        "success": false,
+        "deployment_uid_unchanged": true,
+        "deployment_uid_before": "3ecd0987-8477-45c9-bbef-41b3712c357a",
+        "deployment_uid_after": "3ecd0987-8477-45c9-bbef-41b3712c357a",
+        "pod_ready": false,
+        "http_200": false,
+        "reward": 0.0,
+        "note": "agent claimed FIXED but verifier failed"
+      }
+    },
+    {
+      "fault_family": "insane_02_conf_service_probe_init",
+      "difficulty": "insane",
+      "reveal_fault": false,
+      "success": false,
+      "reward": 0.0,
+      "turns": 31,
+      "session_id": "44dd82c7dcb845c3984094c175d0c5f9",
+      "error": null,
+      "verifier": {
+        "success": false,
+        "deployment_uid_unchanged": true,
+        "deployment_uid_before": "4c4ab315-9031-4d68-ac7b-678385713021",
+        "deployment_uid_after": "4c4ab315-9031-4d68-ac7b-678385713021",
+        "pod_ready": false,
+        "http_200": false,
+        "reward": 0.0,
+        "note": "agent claimed FIXED but verifier failed"
+      }
+    },
+    {
+      "fault_family": "insane_03_netpol_and_rbac_sa",
+      "difficulty": "insane",
+      "reveal_fault": false,
+      "success": false,
+      "reward": 0.0,
+      "turns": 38,
+      "session_id": "3273b55310f941699b454175123cc004",
+      "error": null,
+      "verifier": {
+        "success": false,
+        "deployment_uid_unchanged": true,
+        "deployment_uid_before": "fb85e59a-a1f1-4146-bbb8-8485b20fa4c7",
+        "deployment_uid_after": "fb85e59a-a1f1-4146-bbb8-8485b20fa4c7",
+        "pod_ready": false,
+        "http_200": false,
+        "reward": 0.0,
+        "note": "agent claimed FIXED but verifier failed"
+      }
+    },
+    {
+      "fault_family": "insane_04_split_brain_services",
+      "difficulty": "insane",
+      "reveal_fault": false,
+      "success": false,
+      "reward": 0.0,
+      "error": "command failed (1): kubectl patch deploy web-api -n prod-app --type strategic -p {\"spec\": {\"template\": {\"metadata\": {\"labels\": {\"app\": \"web-api-next\", \"tier\": \"api\"}}, \"spec\": {\"containers\": [{\"name\": \"web\", \"readinessProbe\": {\"httpGet\": {\"path\": \"/healthz\", \"port\": \"http\"}, \"initialDelaySeconds\": 1, \"periodSeconds\": 2}}, {\"name\": \"sidecar\", \"image\": \"busybox:1.36\", \"command\": [\"sh\", \"-c\", \"sleep 3600\"]}]}}}}\nThe Deployment \"web-api\" is invalid: spec.template.metadata.labels: Invalid value: map[string]string{\"app\":\"web-api-next\", \"tier\":\"api\"}: `selector` does not match template `labels`"
+    },
+    {
+      "fault_family": "insane_05_cascading_quota_oom_probe",
+      "difficulty": "insane",
+      "reveal_fault": false,
+      "success": false,
+      "reward": 0.0,
+      "turns": 46,
+      "session_id": "bfff63b445624de885f3a5e7ff60bd4f",
+      "error": null,
+      "verifier": {
+        "success": false,
+        "deployment_uid_unchanged": true,
+        "deployment_uid_before": "cf186e58-76e3-4451-b5bb-e22fb05d5e48",
+        "deployment_uid_after": "cf186e58-76e3-4451-b5bb-e22fb05d5e48",
+        "pod_ready": false,
+        "http_200": false,
+        "reward": 0.0,
+        "note": "agent claimed FIXED but verifier failed"
+      }
+    }
+  ]
+}
