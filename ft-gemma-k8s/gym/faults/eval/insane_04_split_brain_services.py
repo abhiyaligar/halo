@@ -1,15 +1,19 @@
 """Eval fault: insane_04_split_brain_services."""
 from __future__ import annotations
-from faults.utils.k8s import patch_deployment, patch_service
-from faults.utils.constants import SERVICE, SERVICE_CANARY, BUSYBOX
+
+import json
+
+from faults.utils.constants import BUSYBOX, NAMESPACE, NODE_PORT, SERVICE, SERVICE_CANARY
+from faults.utils.k8s import kubectl, patch_deployment, patch_service
+
 
 def inject_insane_04_split_brain_services() -> None:
-    # Template labels drift + primary Service selects old labels; canary is a red herring.
+    # Keep Deployment matchLabels (immutable). Drift primary Service off the pods;
+    # canary selecting a non-existent app is the red herring.
     patch_deployment(
         {
             "spec": {
                 "template": {
-                    "metadata": {"labels": {"app": "web-api-next", "tier": "api"}},
                     "spec": {
                         "containers": [
                             {
@@ -26,19 +30,49 @@ def inject_insane_04_split_brain_services() -> None:
                                 "command": ["sh", "-c", "sleep 3600"],
                             },
                         ]
-                    },
+                    }
                 }
             }
         }
     )
-    patch_service(SERVICE, {"spec": {"selector": {"app": "web-api", "track": "stable"}}})
+    kubectl(
+        "patch",
+        "svc",
+        SERVICE,
+        "-n",
+        NAMESPACE,
+        "--type",
+        "json",
+        "-p",
+        json.dumps(
+            [
+                {
+                    "op": "replace",
+                    "path": "/spec/selector",
+                    "value": {"app": "web-api", "track": "stable"},
+                },
+                {
+                    "op": "replace",
+                    "path": "/spec/ports",
+                    "value": [
+                        {
+                            "name": "http",
+                            "port": 80,
+                            "targetPort": "http",
+                            "nodePort": NODE_PORT,
+                        }
+                    ],
+                },
+            ]
+        ),
+    )
     patch_service(SERVICE_CANARY, {"spec": {"selector": {"app": "web-api-next"}}})
+
 
 SCENARIO = {
     "id": "insane_04_split_brain_services",
     "difficulty": "insane",
-    "summary": "Label drift with misleading canary Service",
+    "summary": "Primary Service requires track=stable; misleading canary Service",
     "inject": inject_insane_04_split_brain_services,
     "set": "eval",
 }
-

@@ -1030,16 +1030,36 @@ def _fault_package_files(faults: list[str] | None = None) -> list[Path]:
             )
     else:
         missing: list[str] = []
+        pending: list[Path] = []
         for fid in faults:
             matches = list(faults_root.glob(f"**/{fid}.py"))
             if len(matches) != 1:
                 missing.append(fid)
                 continue
-            needed.append(matches[0])
+            pending.append(matches[0])
         if missing:
             raise FileNotFoundError(
                 f"cannot map scenario id(s) to fault modules: {', '.join(missing)}"
             )
+        # Pull in sibling modules imported as faults.eval.* / faults.gym.* /
+        # faults.cascading.* so shard syncs do not ModuleNotFound on composition.
+        import_re = re.compile(
+            r"^\s*from\s+faults\.(eval|gym|cascading)\.([A-Za-z0-9_]+)\s+import\b",
+            re.MULTILINE,
+        )
+        seen_mods: set[Path] = set()
+        while pending:
+            path = pending.pop()
+            resolved = path.resolve()
+            if resolved in seen_mods:
+                continue
+            seen_mods.add(resolved)
+            needed.append(path)
+            text = path.read_text(encoding="utf-8")
+            for catalog, mod in import_re.findall(text):
+                dep = faults_root / catalog / f"{mod}.py"
+                if dep.is_file() and dep.resolve() not in seen_mods:
+                    pending.append(dep)
 
     # De-dupe while keeping stable order.
     seen: set[Path] = set()

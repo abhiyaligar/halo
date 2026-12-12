@@ -1,24 +1,25 @@
 {
   "label": "base_eval",
   "model": "google/gemma-3-12b-it",
+  "provider": "openrouter",
   "gym": "halo-k8s-agent frozen 30-scenario suite",
   "reveal_fault": false,
   "episodes": 30,
-  "passed": 10,
-  "failed": 20,
-  "success_rate": 0.3333,
+  "passed": 6,
+  "failed": 24,
+  "success_rate": 0.2,
   "by_difficulty": {
     "easy": {
-      "passed": 3,
-      "failed": 2
+      "passed": 1,
+      "failed": 4
     },
     "mid": {
       "passed": 4,
       "failed": 6
     },
     "hard": {
-      "passed": 3,
-      "failed": 7
+      "passed": 1,
+      "failed": 9
     },
     "insane": {
       "passed": 0,
@@ -27,29 +28,29 @@
   },
   "passed_ids": [
     "easy_01_image_pull",
-    "easy_03_service_selector",
-    "easy_05_service_target_port",
     "mid_02_probe_path",
     "mid_03_readiness_only",
-    "mid_07_missing_service_account",
+    "mid_06_missing_configmap_ref",
     "mid_09_replicas_zero",
-    "hard_02_network_policy_deny",
-    "hard_06_canary_selector_trap",
     "hard_09_quota_starvation"
   ],
   "failed_ids": [
     "easy_02_crash_loop",
+    "easy_03_service_selector",
     "easy_04_node_selector",
+    "easy_05_service_target_port",
     "mid_01_oom",
     "mid_04_init_crash",
     "mid_05_nginx_conf_listen",
-    "mid_06_missing_configmap_ref",
+    "mid_07_missing_service_account",
     "mid_08_bad_secret_key",
     "mid_10_command_args",
     "hard_01_port_and_probe",
+    "hard_02_network_policy_deny",
     "hard_03_sidecar_crash",
     "hard_04_init_and_probe",
     "hard_05_nginx_root_500",
+    "hard_06_canary_selector_trap",
     "hard_07_pvc_pending",
     "hard_08_affinity_impossible",
     "hard_10_label_drift",
@@ -58,5 +59,11 @@
     "insane_03_netpol_and_rbac_sa",
     "insane_04_split_brain_services",
     "insane_05_cascading_quota_oom_probe"
-  ]
+  ],
+  "cascading_stress": {
+    "episodes": 10,
+    "passed": 0,
+    "failed": 10,
+    "passed_ids": []
+  }
 }
