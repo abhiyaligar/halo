@@ -32,13 +32,13 @@ DIFFICULTY_ORDER = ("easy", "mid", "hard", "insane")
 
 
 def load_scenarios(catalog: str = "eval") -> tuple[list[str], dict[str, dict]]:
-    """Import fault catalog: eval (frozen 30) or gym (teacher train set)."""
+    """Import fault catalog: eval (frozen 30), gym (teacher train set), or cascading."""
     if str(ROOT) not in sys.path:
         sys.path.insert(0, str(ROOT))
     from faults import SCENARIOS as _SCENARIOS
     from faults import difficulty_counts, scenario_ids
 
-    if catalog not in {"eval", "gym"}:
+    if catalog not in {"eval", "gym", "cascading"}:
         raise ValueError(f"unknown catalog: {catalog}")
     ids = list(scenario_ids(catalog=catalog))
     meta = {
@@ -56,6 +56,9 @@ def load_scenarios(catalog: str = "eval") -> tuple[list[str], dict[str, dict]]:
             raise RuntimeError(f"eval distribution must be 5/10/10/5, got {counts}")
         if len(ids) != 30:
             raise RuntimeError(f"expected 30 eval scenarios, got {len(ids)}")
+    elif catalog == "cascading":
+        if counts.get("insane") != 10 or len(ids) != 10:
+            raise RuntimeError(f"cascading distribution must be 10 insane scenarios, got {counts} (total={len(ids)})")
     else:
         if counts.get("mid") != 200 or counts.get("hard") != 200:
             raise RuntimeError(f"gym distribution must be mid=200 hard=200, got {counts}")
@@ -316,9 +319,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--catalog",
-        choices=("eval", "gym", "auto"),
+        choices=("eval", "gym", "cascading", "auto"),
         default="auto",
-        help="Fault set: eval=frozen 30, gym=400 teacher faults, auto=eval for mode 2 / gym for mode 3",
+        help="Fault set: eval=frozen 30, gym=400 teacher faults, cascading=10 hard cascades, auto=eval for mode 2 / gym for mode 3",
     )
     parser.add_argument(
         "--parallel-sandboxes",
@@ -1004,7 +1007,7 @@ def _fault_package_files(faults: list[str] | None = None) -> list[Path]:
         path = faults_root / name
         if path.is_file():
             needed.append(path)
-    for catalog in ("eval", "gym", "utils"):
+    for catalog in ("eval", "gym", "cascading", "utils"):
         init = faults_root / catalog / "__init__.py"
         if init.is_file():
             needed.append(init)
@@ -1014,7 +1017,7 @@ def _fault_package_files(faults: list[str] | None = None) -> list[Path]:
         needed.extend(sorted(p for p in utils_root.rglob("*.py") if p.is_file()))
 
     if faults is None:
-        for catalog in ("eval", "gym"):
+        for catalog in ("eval", "gym", "cascading"):
             cat = faults_root / catalog
             if not cat.is_dir():
                 continue

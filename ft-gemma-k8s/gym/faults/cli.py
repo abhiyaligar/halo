@@ -55,7 +55,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     parser.add_argument(
         "--catalog",
-        choices=("eval", "gym", "all"),
+        choices=("eval", "gym", "cascading", "all"),
         default="eval",
         help="which catalog to list / order (default: eval)",
     )

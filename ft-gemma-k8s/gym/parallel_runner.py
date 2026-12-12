@@ -1006,7 +1006,7 @@ def main(argv: list[str] | None = None) -> int:
     from providers import add_provider_args, apply_provider_to_values, build_provider_jobs, read_dotenv
 
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--catalog", choices=("eval", "gym"), default="gym")
+    p.add_argument("--catalog", choices=("eval", "gym", "cascading"), default="gym")
     p.add_argument("--sandboxes", type=int, default=10, help="Parallel sandbox count (e.g. 10 or 100)")
     p.add_argument(
         "--mode",

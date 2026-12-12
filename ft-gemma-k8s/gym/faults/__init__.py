@@ -5,13 +5,14 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from faults.cascading import SCENARIOS as CASCADING_SCENARIOS
 from faults.eval import SCENARIOS as EVAL_SCENARIOS
 from faults.gym import SCENARIOS as GYM_SCENARIOS
 from faults.utils.constants import DIFFICULTY_ORDER
 
-SCENARIOS: dict[str, dict[str, Any]] = {**EVAL_SCENARIOS, **GYM_SCENARIOS}
+SCENARIOS: dict[str, dict[str, Any]] = {**EVAL_SCENARIOS, **GYM_SCENARIOS, **CASCADING_SCENARIOS}
 
-_GNUM_RE = re.compile(r"^(?:easy|mid|hard|insane)_g(\d+)_", re.I)
+_GNUM_RE = re.compile(r"^(?:easy|mid|hard|insane)_(?:g)?(\d+)_", re.I)
 
 
 def _scenario_sort_key(sid: str) -> tuple:
@@ -23,13 +24,15 @@ def _scenario_sort_key(sid: str) -> tuple:
 
 
 def scenario_ids(*, catalog: str | None = "eval") -> list[str]:
-    """Return scenario ids. catalog: eval | gym | all."""
+    """Return scenario ids. catalog: eval | gym | cascading | all."""
     if catalog in (None, "all"):
         pool = SCENARIOS
     elif catalog == "eval":
         pool = EVAL_SCENARIOS
     elif catalog == "gym":
         pool = GYM_SCENARIOS
+    elif catalog == "cascading":
+        pool = CASCADING_SCENARIOS
     else:
         raise ValueError(f"unknown catalog: {catalog}")
     ordered: list[str] = []
