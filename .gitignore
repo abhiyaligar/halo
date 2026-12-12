@@ -159,6 +159,7 @@ ft-gemma-k8s/gym/**/*.log
 ft-gemma-k8s/gym/parallel_reports/inject_validate_*.json
 ft-gemma-k8s/gym/parallel_reports/inject_validate_*.md
 ft-gemma-k8s/docs/COMMIT_CHECKLIST.md
+ft-gemma-k8s/docs/PHASES.md
 # One-shot fault rewrite / inject helpers (local only)
 ft-gemma-k8s/gym/_fix_failed*.py
 ft-gemma-k8s/gym/_inject_validate_*.py
@@ -166,6 +167,7 @@ ft-gemma-k8s/gym/_sanity_*.py
 # Train data lives on HuggingFace (private/public Hub); keep local copies out of git
 ft-gemma-k8s/sft/sft_traces.jsonl
 ft-gemma-k8s/sft/sft_traces.jsonl.*
+ft-gemma-k8s/sft/sft_traces_gemma.jsonl
 ft-gemma-k8s/sft/**/*.bak*
 ft-gemma-k8s/sft/**/*.json
 ft-gemma-k8s/_hf_episode_stage/

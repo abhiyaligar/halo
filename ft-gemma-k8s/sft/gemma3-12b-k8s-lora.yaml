@@ -1,0 +1,66 @@
+# LoRA SFT — Gemma 3 12B IT on private K8s SRE teacher traces (ft-gemma).
+# Train on Modal via ft-gemma-k8s/sft/train_modal.py (stock halo:hopper image + InlineConfig).
+# Do not set text_only_model or padding_free: multimodal gemma3 is SDPA-only in Halo.
+#
+# Dataset (private until final submission):
+#   abhiyaligar/halo-ft-gemma-k8s-sre-sft
+# Verify assistant_message_template on smoke (log_decoded_samples) before a full run.
+
+# --- Model ---
+model_name_or_path: google/gemma-3-12b-it
+
+# --- Dataset ---
+dataset:
+- abhiyaligar/halo-ft-gemma-k8s-sre-sft
+conversation_field: messages
+# Hub Gemma-3 IT opens assistant turns as <start_of_turn>model\n — confirm on smoke.
+assistant_message_template: "<start_of_turn>model\n"
+train_on_completions_only: true
+
+# --- LoRA ---
+use_peft: true
+lora_r: 32
+lora_alpha: 64
+lora_target_modules:
+- q_proj
+- k_proj
+- v_proj
+- o_proj
+- gate_proj
+- up_proj
+- down_proj
+
+# --- Training ---
+per_device_train_batch_size: 1
+gradient_accumulation_steps: 8
+num_train_epochs: 2.0
+learning_rate: 1.0e-04
+lr_scheduler_type: cosine
+warmup_steps: 32
+seed: 42
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+
+# --- Sequence length ---
+# Train on Modal H200 (~141 GiB). 65536 covers all repaired traces (max ~36k).
+# 1x H100 80GB OOMs in logits.float on the longest rows.
+max_length: 65536
+packing: false
+
+# --- Output ---
+# train_modal.py overrides this to smoke/ or full-<UTC>/ under the same root.
+output_dir: /mnt/halo/checkpoints/gemma3-12b-k8s-lora/full
+save_strategy: epoch
+save_only_model: true
+save_total_limit: 2
+logging_steps: 1
+logging_first_step: true
+# Use smoke logs to confirm assistant masking and max_length drops (Halo logs drops).
+log_decoded_samples: true
+report_to: none
+# When pushing adapters (Modal --hub-model-id), create/keep the Hub repo private.
+hub_private_repo: true
+
+# --- Data loader ---
+dataloader_num_workers: 2
