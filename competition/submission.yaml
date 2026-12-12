@@ -68,13 +68,13 @@ run:
 # and the same data. With a reference row, python scripts/benchmarks/reference/compare.py run measures both,
 # and compare.py report prints the block for this section (README, "Measuring an optimization").
 result:
-  metric: ""        # what you measured, for example "tokens per second per GPU" or "task success"
-  unit: ""
-  baseline: null    # headline number WITHOUT your change (base commit, or the base model)
-  value: null       # the same WITH it
-  repeats: null     # how many times you measured each side. At least 3.
+  metric: "K8s SRE frozen eval successes"
+  unit: "tasks / 30"
+  baseline: 6       # OpenRouter google/gemma-3-12b-it, Daytona parallel, 2026-12-12
+  value: null       # LoRA adapter score — fill after Phase 5 serve+eval
+  repeats: 1
   seed: null
-  conditions: ""    # anything else that fixes the measurement: batch size, context length, sampling settings
+  conditions: "catalog=eval, reveal_fault=false, provider=openrouter, model=google/gemma-3-12b-it, 20 Daytona sandboxes"
   # Every point you measured, slowdowns included, and every point your category requires. A submission that
   # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k

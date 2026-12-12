@@ -19,8 +19,8 @@ update this file in the same commit as the manifest, and state no number here th
 
 ## Result
 
-<!-- The headline number without and with your change, the unit, and the conditions that fix it: GPU type and
-count, model, sequence length, batch size, seed, repeats. Then one line per measured point, slowdowns included. -->
+- Baseline (no LoRA): **6 / 30** on frozen eval (`catalog=eval`), OpenRouter `google/gemma-3-12b-it`, Daytona ×20, `reveal_fault=false` (2026-12-12). Cascading stress same wave: **0 / 10** (not the headline).
+- With LoRA: *pending* (`result.value`).
 
 ## How to reproduce
 
