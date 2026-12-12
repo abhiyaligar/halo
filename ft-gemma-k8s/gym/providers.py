@@ -1,7 +1,7 @@
 """LLM provider config from .env + CLI flags (openai / mistral / openrouter).
 
 Preferred flow (non-interactive):
-  put keys in gym/.env, then:
+  put keys in the repo-root .env (halo-private/.env), then:
     python setup_and_run.py --mode 3 --yes --openai --fault-from 1 --fault-to 60
     python setup_and_run.py --mode 3 --yes --route openai:1-60 --route mistral:61-100 --detach
 
@@ -255,7 +255,7 @@ def add_provider_args(parser: argparse.ArgumentParser) -> None:
         "--yes",
         "-y",
         action="store_true",
-        help="Non-interactive: read gym/.env only (no prompts). Required keys must exist.",
+        help="Non-interactive: read repo-root .env only (no prompts). Required keys must exist.",
     )
     g.add_argument("--openai", action="store_true", help="Use OpenAI (.env OPENAI_* or --api-key/--base-url/--model)")
     g.add_argument("--mistral", action="store_true", help="Use Mistral (.env MISTRAL_* or CLI overrides)")

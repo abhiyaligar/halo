@@ -22,9 +22,9 @@ Teacher mode (`--mode 3`) appends trajectories with `sft_candidate` only when re
 ## Quick start
 
 ```bash
-cd ft-gemma-k8s/gym
-cp .env.example .env
+# From halo-private/: put gym keys in the repo-root .env (template: ft-gemma-k8s/gym/.env.example)
 # fill DAYTONA_*, WHITECIRCLE_*, OPENAI_*, MISTRAL_* (and OPENROUTER_* if needed)
+cd ft-gemma-k8s/gym
 
 # Simple interactive panel (recommended)
 python tui.py
@@ -85,7 +85,7 @@ Menu: status · live status · smoke · pilot 5 hard OpenAI/Mistral · fetch · 
 ## Full split (`--full-split`) — 20 OpenAI hard + 80 Mistral
 
 ```bash
-# Set in gym/.env:
+# Set in repo-root .env:
 #   OPENAI_MODEL=gpt-6.2-sol
 #   MISTRAL_MODEL=deepseek-v4-1-flash-1017
 
@@ -208,7 +208,8 @@ State files written at launch:
 
 ## `.env` setup
 
-Copy `.env.example` → `.env`.
+Single file: **repo-root** `halo-private/.env` (not `gym/.env`).  
+Template of gym-related keys: `ft-gemma-k8s/gym/.env.example`.
 
 ### Required infra
 

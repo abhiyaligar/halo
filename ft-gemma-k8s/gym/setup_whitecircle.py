@@ -19,6 +19,8 @@ import requests
 from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parent
+REPO_ROOT = ROOT.parent.parent  # .../halo-private
+ENV_PATH = REPO_ROOT / ".env"
 WC_VERSION = "2026-06-01"
 CONDITION_NAME = "halo-k8s-runs"
 METRIC_NAME = "ft-gemma-3-12b-base-run"
@@ -309,12 +311,15 @@ def upsert_condition(
 
 
 def main() -> int:
-    load_dotenv(ROOT / ".env")
+    load_dotenv(ENV_PATH)
     api_key = (os.environ.get("WHITECIRCLE_API_KEY") or "").strip()
     environment_id = (os.environ.get("WHITECIRCLE_ENVIRONMENT_ID") or "").strip()
     region = (os.environ.get("WHITECIRCLE_REGION") or "us").strip()
     if not api_key or not environment_id:
-        print("Need WHITECIRCLE_API_KEY and WHITECIRCLE_ENVIRONMENT_ID in .env", file=sys.stderr)
+        print(
+            f"Need WHITECIRCLE_API_KEY and WHITECIRCLE_ENVIRONMENT_ID in {ENV_PATH}",
+            file=sys.stderr,
+        )
         return 1
 
     client = WhiteCircleHTTP(api_key, region)

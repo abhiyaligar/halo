@@ -13,8 +13,8 @@ Full CLI / `.env` / smoke / parallel docs: **[`gym/README.md`](./gym/README.md)*
 ```bash
 # from halo-private/
 .\.venv\Scripts\pip install -r ft-gemma-k8s\gym\requirements.txt
-copy ft-gemma-k8s\gym\.env.example ft-gemma-k8s\gym\.env
-# fill DAYTONA_*, WHITECIRCLE_*, OPENAI_*, MISTRAL_*
+# fill keys in repo-root .env (see ft-gemma-k8s/gym/.env.example for gym keys)
+# DAYTONA_*, WHITECIRCLE_*, OPENAI_*, MISTRAL_*, MODEL_NAME, API_BASE_URL, …
 
 # Snapshot once
 .\.venv\Scripts\python.exe ft-gemma-k8s\gym\setup_and_run.py --mode 1 --yes

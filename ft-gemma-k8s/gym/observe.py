@@ -118,6 +118,103 @@ def _episode_dirs() -> dict[str, Any]:
     return {"dirs": len(dirs), "episodes": episodes, "root": str(DETACHED_DIR)}
 
 
+def _classify_disk_episode(row: dict[str, Any]) -> str:
+    if row.get("success") or row.get("sft_candidate"):
+        return "passed"
+    outcome = str(row.get("outcome") or "").lower()
+    if outcome in {"passed", "failed", "startup_failed"}:
+        return outcome
+    agent_touched = any(k in row for k in ("turns", "verifier", "session_id"))
+    if not agent_touched and not row.get("skipped"):
+        return "startup_failed"
+    return "failed"
+
+
+def _disk_episode_counters(assigned_total: int = 0) -> dict[str, int]:
+    """Aggregate Passed/Failed/Startup Failed from fetched episode JSON on disk."""
+    counters = {
+        "passed": 0,
+        "failed": 0,
+        "startup_failed": 0,
+        "completed": 0,
+        "added": max(0, int(assigned_total or 0)),
+        "total": max(0, int(assigned_total or 0)),
+    }
+    if not DETACHED_DIR.is_dir():
+        return counters
+    for path in DETACHED_DIR.glob("**/episode_*.json"):
+        try:
+            row = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if not isinstance(row, dict):
+            continue
+        counters["completed"] += 1
+        kind = _classify_disk_episode(row)
+        counters[kind] = counters.get(kind, 0) + 1
+    # Prefer assigned planned total; never show total < completed on disk.
+    if counters["total"] <= 0:
+        counters["total"] = counters["completed"]
+    else:
+        counters["total"] = max(counters["total"], counters["completed"])
+    counters["added"] = max(counters["added"], counters["total"])
+    return counters
+
+
+def _assigned_fault_total(states: list[dict[str, Any]], parallel: Any) -> int:
+    n = 0
+    for st in states:
+        if isinstance(st, dict):
+            n += len(st.get("faults") or [])
+    if n > 0:
+        return n
+    if isinstance(parallel, dict):
+        for st in parallel.get("states") or []:
+            if isinstance(st, dict):
+                n += len(st.get("faults") or [])
+    return n
+
+
+def _episode_counters_from_sources(
+    *,
+    live_status: dict[str, Any] | None,
+    status_summary: Any,
+    states: list[dict[str, Any]],
+    parallel: Any,
+) -> dict[str, Any]:
+    assigned = _assigned_fault_total(states, parallel)
+    live_eps = None
+    if isinstance(live_status, dict) and isinstance(live_status.get("episodes"), dict):
+        live_eps = live_status["episodes"]
+    elif isinstance(status_summary, dict) and isinstance(status_summary.get("episodes"), dict):
+        live_eps = status_summary["episodes"]
+
+    if isinstance(live_eps, dict) and (
+        live_eps.get("completed")
+        or live_eps.get("passed")
+        or live_eps.get("failed")
+        or live_eps.get("startup_failed")
+        or live_eps.get("total")
+    ):
+        completed = int(live_eps.get("completed") or 0)
+        total = int(live_eps.get("total") or assigned or 0)
+        total = max(total, completed, assigned)
+        added = max(int(live_eps.get("added") or 0), total, assigned)
+        return {
+            "source": "live" if isinstance(live_status, dict) and live_status.get("episodes") else "status_summary",
+            "passed": int(live_eps.get("passed") or 0),
+            "failed": int(live_eps.get("failed") or 0),
+            "startup_failed": int(live_eps.get("startup_failed") or 0),
+            "completed": completed,
+            "added": added,
+            "total": total,
+        }
+
+    disk = _disk_episode_counters(assigned)
+    disk["source"] = "disk"
+    return disk
+
+
 def load_budgets(path: Path | None = None) -> dict[str, float]:
     budgets = dict(DEFAULT_BUDGETS)
     cfg = path or (ROOT / "observe_budgets.json")
@@ -241,12 +338,19 @@ def collect_snapshot(*, live: bool = False, values: dict[str, str] | None = None
                 "errors": live_status.get("errors"),
                 "gone": live_status.get("gone"),
                 "sandboxes": live_status.get("sandboxes"),
+                "episodes": live_status.get("episodes"),
             }
             if isinstance(live_status, dict)
             else ({"error": live_error} if live_error else None)
         ),
         "fetch_summary": fetch,
         "episodes_on_disk": _episode_dirs(),
+        "episode_counters": _episode_counters_from_sources(
+            live_status=live_status if isinstance(live_status, dict) else None,
+            status_summary=status,
+            states=states if isinstance(states, list) else [],
+            parallel=parallel,
+        ),
         "sft": sft,
         "budgets_usd": budgets,
         "estimated_spend_usd": {
@@ -268,10 +372,40 @@ def collect_snapshot(*, live: bool = False, values: dict[str, str] | None = None
     return snapshot
 
 
+def _print_counter_corner(counters: dict[str, Any] | None) -> None:
+    """Top-right style episode counter box (Passed / Failed / Startup Failed / Total)."""
+    c = counters or {}
+    passed = int(c.get("passed") or 0)
+    failed = int(c.get("failed") or 0)
+    startup = int(c.get("startup_failed") or 0)
+    completed = int(c.get("completed") or 0)
+    added = int(c.get("added") or c.get("total") or 0)
+    total = int(c.get("total") or added or 0)
+    src = str(c.get("source") or "-")
+    width = 28
+    lines = [
+        "┌" + "─" * width + "┐",
+        f"│{'EPISODES':^{width}}│",
+        f"│ Passed          {passed:>8} │",
+        f"│ Failed          {failed:>8} │",
+        f"│ Startup Failed  {startup:>8} │",
+        f"│ Completed       {completed:>8} │",
+        f"│ Added / Total {added:>4}/{total:<4} │",
+        f"│ src={src:<22}│",
+        "└" + "─" * width + "┘",
+    ]
+    # Place the box on the right by printing a spacer + box as its own block.
+    pad = " " * 42
+    print()
+    for line in lines:
+        print(f"{pad}{line}")
+
+
 def _print_table(snapshot: dict[str, Any]) -> None:
     print("=" * 72)
     print(f"Halo observe  @ {snapshot['generated_at']}")
     print("=" * 72)
+    _print_counter_corner(snapshot.get("episode_counters"))
 
     smoke = snapshot.get("smoke") or {}
     print("\n[smoke]")
@@ -301,13 +435,20 @@ def _print_table(snapshot: dict[str, Any]) -> None:
 
     live = snapshot.get("live_status")
     st = snapshot.get("status_summary")
+    eps = snapshot.get("episode_counters") or {}
     print("\n[progress]")
+    print(
+        f"  episodes  passed={eps.get('passed', 0)} failed={eps.get('failed', 0)} "
+        f"startup_failed={eps.get('startup_failed', 0)} "
+        f"completed={eps.get('completed', 0)}/{eps.get('total', 0)} "
+        f"added={eps.get('added', 0)}  ({eps.get('source', '-')})"
+    )
     if isinstance(live, dict) and live.get("error"):
         print(f"  LIVE error: {live.get('error')}")
     elif isinstance(live, dict) and "done" in live:
         gone_bit = f" gone={live.get('gone')}" if live.get("gone") else ""
         print(
-            f"  LIVE done={live.get('done')} running={live.get('running')} "
+            f"  LIVE sandboxes done={live.get('done')} running={live.get('running')} "
             f"errors={live.get('errors')}{gone_bit} total={live.get('sandboxes')}"
         )
     elif isinstance(st, dict):
@@ -371,10 +512,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--live", action="store_true", help="Probe all tracked Daytona sandboxes now")
     p.add_argument(
         "--watch",
+        nargs="?",
+        const=15,
         type=int,
         default=0,
         metavar="SEC",
-        help="Refresh every SEC seconds (implies --live if SEC>0)",
+        help="Refresh every SEC seconds (default 15 if flag set; implies --live)",
     )
     p.add_argument("--json", action="store_true", help="Print machine-readable JSON snapshot")
     p.add_argument(

@@ -22,9 +22,8 @@ GYM_ROOT = HERE.parent  # .../gym — Docker build context (faults/ + snapshot/)
 
 
 def main() -> int:
-    # Host .env lives in gym/; optional Halo root .env further up.
-    load_dotenv(GYM_ROOT / ".env")
-    load_dotenv(GYM_ROOT.parent.parent / ".env", override=False)
+    # Single source of truth: repo-root halo-private/.env
+    load_dotenv(GYM_ROOT.parent.parent / ".env")
 
     api_key = (os.environ.get("DAYTONA_API_KEY") or "").strip()
     if not api_key:

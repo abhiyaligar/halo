@@ -40,6 +40,31 @@ def _write_status(**fields: Any) -> None:
     STATUS_PATH.write_text(json.dumps(payload, indent=2), encoding="utf-8")
 
 
+def _classify_outcome(row: dict[str, Any]) -> str:
+    """Return passed | failed | startup_failed for dashboard counters."""
+    if row.get("success"):
+        return "passed"
+    # Agent never started / inject-bootstrap blew up (no turns/verifier/session).
+    agent_touched = any(k in row for k in ("turns", "verifier", "session_id"))
+    if not agent_touched and not row.get("skipped"):
+        return "startup_failed"
+    return "failed"
+
+
+def _counter_fields(results: list[dict[str, Any]], *, total: int) -> dict[str, Any]:
+    passed = sum(1 for r in results if _classify_outcome(r) == "passed")
+    startup_failed = sum(1 for r in results if _classify_outcome(r) == "startup_failed")
+    failed = sum(1 for r in results if _classify_outcome(r) == "failed")
+    return {
+        "passed": passed,
+        "failed": failed,
+        "startup_failed": startup_failed,
+        "completed": len(results),
+        "total": total,
+        "added": total,
+    }
+
+
 def _run_fault_local(fault: str) -> str:
     """Reset/apply/wait/inject in-process (no Daytona proxy). Returns deployment UID.
 
@@ -102,8 +127,13 @@ def run_suite(*, faults: list[str], agent_mode: str) -> dict[str, Any]:
     if PROGRESS_PATH.exists():
         PROGRESS_PATH.unlink()
     results: list[dict[str, Any]] = []
-    _write_status(state="running", total=len(faults), completed=0, current=None)
-    _log(f"suite start mode={agent_mode} episodes={len(faults)} reveal=false")
+    total = len(faults)
+    _write_status(
+        state="running",
+        current=None,
+        **_counter_fields(results, total=total),
+    )
+    _log(f"suite start mode={agent_mode} episodes={total} reveal=false")
 
     stopped_credits = False
     skipped: list[str] = []
@@ -120,19 +150,24 @@ def run_suite(*, faults: list[str], agent_mode: str) -> dict[str, Any]:
                 "error": "skipped: LLM credits/quota exhausted earlier in suite",
                 "credit_exhausted": True,
                 "skipped": True,
+                "outcome": "failed",
             }
             results.append(row)
             with PROGRESS_PATH.open("a", encoding="utf-8") as fh:
                 fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+            _write_status(
+                state="running",
+                current=None,
+                **_counter_fields(results, total=total),
+            )
             continue
 
         difficulty = fg.SCENARIOS[fault]["difficulty"]
         _write_status(
             state="running",
-            total=len(faults),
-            completed=idx - 1,
             current=fault,
             difficulty=difficulty,
+            **_counter_fields(results, total=total),
         )
         _log(f"=== [{idx}/{len(faults)}] {fault} ({difficulty}) ===")
         row: dict[str, Any] = {
@@ -194,17 +229,25 @@ def run_suite(*, faults: list[str], agent_mode: str) -> dict[str, Any]:
                 stopped_credits = True
                 _log(f"CREDIT EXHAUSTED after {fault} — skipping remaining faults")
                 print("HALO_CREDIT_EXHAUSTED=1", flush=True)
+        row["outcome"] = _classify_outcome(row)
         results.append(row)
         with PROGRESS_PATH.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+        _write_status(
+            state="running",
+            current=None,
+            **_counter_fields(results, total=total),
+        )
 
-    passed = sum(1 for r in results if r.get("success"))
+    counters = _counter_fields(results, total=total)
+    passed = counters["passed"]
     report = {
         "mode": agent_mode,
         "reveal_fault": False,
         "episodes": len(results),
         "passed": passed,
-        "failed": len(results) - passed,
+        "failed": counters["failed"],
+        "startup_failed": counters["startup_failed"],
         "credit_exhausted": stopped_credits,
         "skipped_after_credits": skipped,
         "results": results,
@@ -213,15 +256,16 @@ def run_suite(*, faults: list[str], agent_mode: str) -> dict[str, Any]:
     final_state = "stopped_credits" if stopped_credits else "done"
     _write_status(
         state=final_state,
-        total=len(faults),
-        completed=len(results),
         current=None,
         report=str(REPORT_PATH),
         credit_exhausted=stopped_credits,
+        **counters,
     )
     _log(
-        f"suite complete state={final_state} passed={passed}/{len(results)} "
-        f"report={REPORT_PATH}"
+        f"suite complete state={final_state} "
+        f"passed={passed} failed={counters['failed']} "
+        f"startup_failed={counters['startup_failed']} "
+        f"done={counters['completed']}/{total} report={REPORT_PATH}"
     )
     print(f"HALO_SUITE_RESULT={json.dumps(report)}", flush=True)
     return report

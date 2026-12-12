@@ -18,8 +18,9 @@ from dotenv import dotenv_values, set_key
 
 ROOT = Path(__file__).resolve().parent  # .../ft-gemma-k8s/gym
 PROJECT = ROOT.parent  # .../ft-gemma-k8s
+REPO_ROOT = PROJECT.parent  # .../halo-private
 SNAPSHOT_DIR = ROOT / "snapshot"
-ENV_PATH = ROOT / ".env"
+ENV_PATH = REPO_ROOT / ".env"
 SFT_TRACES = PROJECT / "sft" / "sft_traces.jsonl"
 STOP_FILE = ROOT / "STOP"
 DETACH_STATE = ROOT / "last_detach.json"
@@ -56,10 +57,10 @@ def load_scenarios(catalog: str = "eval") -> tuple[list[str], dict[str, dict]]:
         if len(ids) != 30:
             raise RuntimeError(f"expected 30 eval scenarios, got {len(ids)}")
     else:
-        if counts.get("mid") != 50 or counts.get("hard") != 50:
-            raise RuntimeError(f"gym distribution must be mid=50 hard=50, got {counts}")
-        if len(ids) != 100:
-            raise RuntimeError(f"expected 100 gym scenarios, got {len(ids)}")
+        if counts.get("mid") != 200 or counts.get("hard") != 200:
+            raise RuntimeError(f"gym distribution must be mid=200 hard=200, got {counts}")
+        if len(ids) != 400:
+            raise RuntimeError(f"expected 400 gym scenarios, got {len(ids)}")
     return ids, meta
 
 
@@ -119,7 +120,7 @@ def _confirm_override(key: str, current: str, *, secret: bool = False) -> str:
 
 
 def load_or_prompt_env(*, interactive: bool = True) -> dict[str, str]:
-    """Load gym/.env. With interactive=False (--yes), never prompt."""
+    """Load repo-root .env. With interactive=False (--yes), never prompt."""
     from providers import merge_infra, read_dotenv, resolve_provider
 
     existing = read_dotenv(ENV_PATH)
@@ -280,6 +281,16 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         ),
     )
     parser.add_argument(
+        "--extra300-split",
+        action="store_true",
+        help=(
+            "Overnight +300 teacher split (gym g101–400, detach): "
+            "150 hard → OpenAI, 150 mid → Mistral DeepSeek. "
+            "30 sandboxes (15+15); each runs 10 contiguous unique fault "
+            "families in order (no repeats across sandboxes)."
+        ),
+    )
+    parser.add_argument(
         "--tui",
         action="store_true",
         help="Simple interactive control panel (smoke / pilot / status / fetch)",
@@ -296,16 +307,18 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--observe-watch",
+        nargs="?",
+        const=15,
         type=int,
         default=0,
         metavar="SEC",
-        help="With --observe: refresh every SEC seconds (implies live probes)",
+        help="With --observe: refresh every SEC seconds (default 15 if flag set; implies live probes)",
     )
     parser.add_argument(
         "--catalog",
         choices=("eval", "gym", "auto"),
         default="auto",
-        help="Fault set: eval=frozen 30, gym=100 teacher faults, auto=eval for mode 2 / gym for mode 3",
+        help="Fault set: eval=frozen 30, gym=400 teacher faults, auto=eval for mode 2 / gym for mode 3",
     )
     parser.add_argument(
         "--parallel-sandboxes",
@@ -490,6 +503,56 @@ def apply_full_split_defaults(args: argparse.Namespace) -> None:
     )
 
 
+EXTRA300_G_LO = 101
+EXTRA300_G_HI = 400
+EXTRA300_MAX_SANDBOXES = 30
+EXTRA300_FAULTS_PER_SANDBOX = 10
+_G_INDEX_RE = re.compile(r"_g(\d+)(?:_|$)")
+
+
+def fault_g_index(fid: str) -> int | None:
+    m = _G_INDEX_RE.search(fid)
+    return int(m.group(1)) if m else None
+
+
+def apply_extra300_split_defaults(args: argparse.Namespace) -> None:
+    """g101–400 teacher: 150 hard OpenAI + 150 mid Mistral; ≤30 sandboxes total."""
+    if not getattr(args, "extra300_split", False):
+        return
+    if getattr(args, "full_split", False):
+        raise SystemExit("use either --full-split or --extra300-split, not both")
+    args.mode = "3"
+    args.catalog = "gym"
+    args.detach = True
+    args.yes = True
+    args.easy = False
+    args.mid = False
+    args.hard = False
+    args.insane = False
+    args.from_difficulty = None
+    args.only_difficulty = None
+    args.openai = False
+    args.mistral = False
+    args.openrouter = False
+    args.route = []
+    requested = int(getattr(args, "parallel_sandboxes", 0) or 0)
+    if requested <= 0:
+        args.parallel_sandboxes = EXTRA300_MAX_SANDBOXES
+    elif requested > EXTRA300_MAX_SANDBOXES:
+        print(
+            f"Warning: --parallel-sandboxes={requested} exceeds overnight max "
+            f"{EXTRA300_MAX_SANDBOXES}; clamping to {EXTRA300_MAX_SANDBOXES}.",
+            file=sys.stderr,
+        )
+        args.parallel_sandboxes = EXTRA300_MAX_SANDBOXES
+    args._extra300_split = True
+    print(
+        "EXTRA300-SPLIT: teacher gym g101–400 — OpenAI 150 hard + "
+        f"Mistral DeepSeek 150 mid, --detach, sandboxes≤{EXTRA300_MAX_SANDBOXES} "
+        f"(total={args.parallel_sandboxes})"
+    )
+
+
 def build_full_split_jobs(dotenv: dict[str, str]) -> list[dict]:
     """OpenAI: hard[:20]; Mistral: all mid + hard[20:]."""
     from providers import MISTRAL_DEEPSEEK_RPS, MISTRAL_RECOMMENDED_MAX_PARALLEL, resolve_provider
@@ -523,6 +586,96 @@ def build_full_split_jobs(dotenv: dict[str, str]) -> list[dict]:
                 "from": start,
                 "to": end,
                 "config": cfg,
+            }
+        )
+    return jobs
+
+
+def build_extra300_split_jobs(
+    dotenv: dict[str, str],
+    *,
+    total_sandboxes: int = EXTRA300_MAX_SANDBOXES,
+) -> list[dict]:
+    """OpenAI: hard g251–400 (150); Mistral: mid g101–250 (150).
+
+    Each sandbox gets EXTRA300_FAULTS_PER_SANDBOX contiguous distinct families
+    (no repeats across sandboxes). Default 30 sandboxes → 15+15 → 10 faults each.
+    """
+    from providers import MISTRAL_DEEPSEEK_RPS, resolve_provider
+
+    def in_extra(fid: str) -> bool:
+        g = fault_g_index(fid)
+        return g is not None and EXTRA300_G_LO <= g <= EXTRA300_G_HI
+
+    hard = sorted(
+        (
+            f
+            for f in FAULT_FAMILIES
+            if SCENARIO_META[f]["difficulty"] == "hard" and in_extra(f)
+        ),
+        key=lambda f: fault_g_index(f) or 0,
+    )
+    mid = sorted(
+        (
+            f
+            for f in FAULT_FAMILIES
+            if SCENARIO_META[f]["difficulty"] == "mid" and in_extra(f)
+        ),
+        key=lambda f: fault_g_index(f) or 0,
+    )
+    if len(hard) != 150 or len(mid) != 150:
+        raise SystemExit(
+            f"extra300-split expects 150 mid + 150 hard in g{EXTRA300_G_LO}–"
+            f"{EXTRA300_G_HI}; got mid={len(mid)} hard={len(hard)}"
+        )
+    per = EXTRA300_FAULTS_PER_SANDBOX
+    if len(hard) % per or len(mid) % per:
+        raise SystemExit(
+            f"extra300-split needs fault counts divisible by {per}; "
+            f"got mid={len(mid)} hard={len(hard)}"
+        )
+    # Force equal boxes so every sandbox gets exactly `per` faults.
+    need_each = len(hard) // per  # 15
+    need_total = need_each * 2  # 30
+    total = max(2, min(EXTRA300_MAX_SANDBOXES, int(total_sandboxes or EXTRA300_MAX_SANDBOXES)))
+    if total != need_total:
+        print(
+            f"Note: extra300 uses {need_total} sandboxes "
+            f"({need_each}/provider × {per} faults each); "
+            f"requested total={total} ignored for exact 10-fault chunks.",
+            file=sys.stderr,
+        )
+    openai_sb = need_each
+    mistral_sb = need_each
+    # Sanity: no cross-provider overlap and no internal dupes.
+    all_ids = hard + mid
+    if len(all_ids) != len(set(all_ids)):
+        raise SystemExit("extra300-split: duplicate fault ids across mid/hard")
+    print(
+        f"EXTRA300-SPLIT faults: openai_hard={len(hard)} "
+        f"mistral_mid={len(mid)}  sandboxes_total={openai_sb + mistral_sb} "
+        f"(openai={openai_sb} mistral={mistral_sb})  "
+        f"per_sandbox={per} contiguous unique"
+    )
+    print(
+        f"Mistral DeepSeek limits: ~{MISTRAL_DEEPSEEK_RPS} RPS / 10M TPM — "
+        f"overnight cap total sandboxes ≤ {EXTRA300_MAX_SANDBOXES}"
+    )
+    jobs = []
+    for name, chunk, sb in (
+        ("openai", hard, openai_sb),
+        ("mistral", mid, mistral_sb),
+    ):
+        cfg = resolve_provider(name, dotenv=dotenv)
+        jobs.append(
+            {
+                "provider": name,
+                "faults": chunk,
+                "from": 1,
+                "to": len(chunk),
+                "config": cfg,
+                "sandboxes": sb,
+                "chunk_size": per,
             }
         )
     return jobs
@@ -1460,6 +1613,12 @@ def detached_status(
     running = "HALO_SUITE_RUNNING=1" in (out or "")
     report_ready = "HALO_REPORT_READY=1" in (out or "")
     phase = str(suite_status.get("state") or ("running" if running else ("done" if report_ready else "unknown")))
+    assigned = state.get("faults") or []
+    # Prefer live suite counters; fall back to assigned fault list for total/added.
+    total = suite_status.get("total")
+    if total is None:
+        total = len(assigned)
+    added = suite_status.get("added", total)
     return {
         "ok": code == 0,
         "exit_code": code,
@@ -1468,12 +1627,16 @@ def detached_status(
         "provider": state.get("provider", ""),
         "agent_mode": state.get("agent_mode")
         or ("teacher" if str(state.get("mode")) == "3" else "baseline"),
-        "faults": state.get("faults") or [],
+        "faults": assigned,
         "running": running,
         "report_ready": report_ready,
         "phase": phase,
         "completed": suite_status.get("completed"),
-        "total": suite_status.get("total"),
+        "total": total,
+        "added": added,
+        "passed": suite_status.get("passed"),
+        "failed": suite_status.get("failed"),
+        "startup_failed": suite_status.get("startup_failed"),
         "current": suite_status.get("current"),
         "suite_status": suite_status,
         "error": (err or "").strip() if code != 0 else "",
@@ -1590,6 +1753,7 @@ def main(argv: list[str] | None = None) -> int:
 
     apply_pilot_defaults(args)
     apply_full_split_defaults(args)
+    apply_extra300_split_defaults(args)
 
     # .env-first: --yes or any provider/route flag skips interactive prompts.
     interactive = not (
@@ -1604,6 +1768,7 @@ def main(argv: list[str] | None = None) -> int:
         or bool(args.smoke)
         or bool(args.pilot)
         or bool(args.full_split)
+        or bool(getattr(args, "extra300_split", False))
         or bool(args.observe)
         or bool(args.tui)
     )
@@ -1686,15 +1851,25 @@ def main(argv: list[str] | None = None) -> int:
         )
 
         dotenv = read_dotenv(ENV_PATH)
-        if getattr(args, "_full_split", False):
+        if getattr(args, "_extra300_split", False):
+            jobs = build_extra300_split_jobs(
+                dotenv,
+                total_sandboxes=int(args.parallel_sandboxes or EXTRA300_MAX_SANDBOXES),
+            )
+        elif getattr(args, "_full_split", False):
             jobs = build_full_split_jobs(dotenv)
         else:
             jobs = build_provider_jobs(args, dotenv=dotenv, faults=faults)
         for job in jobs:
+            sb_note = (
+                f" sandboxes={job['sandboxes']}"
+                if job.get("sandboxes") is not None
+                else ""
+            )
             print(
                 f"Provider={job['provider']} model={job['config'].model} "
                 f"base={job['config'].base_url} faults[{job['from']}-{job['to']}]="
-                f"{len(job['faults'])}"
+                f"{len(job['faults'])}{sb_note}"
             )
 
         parallel_n = int(args.parallel_sandboxes or 0)
@@ -1706,7 +1881,11 @@ def main(argv: list[str] | None = None) -> int:
                 file=sys.stderr,
             )
 
-        if parallel_n > 1:
+        # extra300 jobs carry per-provider sandbox counts totaling ≤30.
+        use_parallel = parallel_n > 1 or any(
+            int(j.get("sandboxes") or 0) > 1 for j in jobs
+        )
+        if use_parallel:
             from parallel_runner import run_parallel_suite
 
             if not args.detach:
@@ -1718,14 +1897,16 @@ def main(argv: list[str] | None = None) -> int:
             multi_states = []
             for job in jobs:
                 job_values = apply_provider_to_values(values, job["config"])
-                # Slightly fewer shards on OpenAI leg is fine; same N for both by default.
+                job_sb = int(job.get("sandboxes") or parallel_n or 1)
+                chunk = job.get("chunk_size")
                 state = run_parallel_suite(
                     catalog=catalog,
-                    sandboxes=parallel_n,
+                    sandboxes=job_sb,
                     mode=mode,
                     faults=job["faults"],
                     values=job_values,
                     provider=job["provider"],
+                    chunk_size=int(chunk) if chunk is not None else None,
                 )
                 multi_states.append(state)
             (ROOT / "last_provider_routes.json").write_text(

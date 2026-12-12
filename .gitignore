@@ -72,10 +72,15 @@ cover/
 profile_default/
 ipython_config.py
 
-# Environments
+# Environments / secrets (never commit)
 .env
 .env.*
+.env.local
+.env.rc
 !.env.example
+**/.env
+**/.env.*
+!**/.env.example
 .venv
 /env/
 venv/
@@ -118,19 +123,51 @@ keys/
 .claude/skills
 
 # --- ft-gemma-k8s ---
+# Credentials (repo-root .env is the single source; gym/.env removed)
 ft-gemma-k8s/gym/.env
 ft-gemma-k8s/gym/.env.*
 !ft-gemma-k8s/gym/.env.example
+# Extra300 faults g101–400 (local only — do not commit; g1–100 stay tracked)
+ft-gemma-k8s/gym/faults/gym/mid_g1[0-9][0-9]_*.py
+ft-gemma-k8s/gym/faults/gym/mid_g2[0-4][0-9]_*.py
+ft-gemma-k8s/gym/faults/gym/mid_g250_*.py
+ft-gemma-k8s/gym/faults/gym/hard_g2[5-9][0-9]_*.py
+ft-gemma-k8s/gym/faults/gym/hard_g3[0-9][0-9]_*.py
+ft-gemma-k8s/gym/faults/gym/hard_g400_*.py
+ft-gemma-k8s/gym/faults/gym/_generate_extra_300.py
+ft-gemma-k8s/gym/faults/gym/_uniqueness_check_400.py
+# Runtime / detach state
 ft-gemma-k8s/gym/STOP
 ft-gemma-k8s/gym/halo_suite/
 ft-gemma-k8s/gym/detached_*/
 ft-gemma-k8s/gym/last_detach.json
+ft-gemma-k8s/gym/last_detach.json.*
+ft-gemma-k8s/gym/last_parallel_detach.json
+ft-gemma-k8s/gym/last_provider_routes.json
+ft-gemma-k8s/gym/last_smoke.json
 ft-gemma-k8s/gym/last_run_*.json
 ft-gemma-k8s/gym/last_suite_*.json
+ft-gemma-k8s/gym/observe_budgets.json
 ft-gemma-k8s/gym/whitecircle_setup_result.json
+ft-gemma-k8s/gym/pending_*.json
+ft-gemma-k8s/gym/pending_*.txt
+ft-gemma-k8s/gym/retry_*.json
 ft-gemma-k8s/gym/**/__pycache__/
 ft-gemma-k8s/gym/**/*.pyc
 ft-gemma-k8s/gym/**/*.log
+# Inject-validate reports + local commit notes (do not commit)
+ft-gemma-k8s/gym/parallel_reports/inject_validate_*.json
+ft-gemma-k8s/gym/parallel_reports/inject_validate_*.md
+ft-gemma-k8s/docs/COMMIT_CHECKLIST.md
+# One-shot fault rewrite / inject helpers (local only)
+ft-gemma-k8s/gym/_fix_failed*.py
+ft-gemma-k8s/gym/_inject_validate_*.py
+ft-gemma-k8s/gym/_sanity_*.py
+# Train data lives on HuggingFace (private/public Hub); keep local copies out of git
 ft-gemma-k8s/sft/sft_traces.jsonl
+ft-gemma-k8s/sft/sft_traces.jsonl.*
+ft-gemma-k8s/sft/**/*.bak*
 ft-gemma-k8s/sft/**/*.json
+ft-gemma-k8s/_hf_episode_stage/
 !ft-gemma-k8s/sft/.gitkeep
+!ft-gemma-k8s/sft/README.md

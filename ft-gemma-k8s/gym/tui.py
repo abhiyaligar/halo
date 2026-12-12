@@ -57,6 +57,7 @@ def status_line() -> str:
         sft = snap.get("sft") or {}
         rem = snap.get("budget_remaining_usd") or {}
         smoke = snap.get("smoke") or {}
+        eps = snap.get("episode_counters") or {}
         smoke_s = (
             f"smoke {smoke.get('passed')}/{ (smoke.get('passed') or 0) + (smoke.get('failed') or 0) }"
             if smoke.get("passed") is not None
@@ -65,6 +66,8 @@ def status_line() -> str:
         return (
             f"  sandboxes={det.get('sandbox_count', 0)}  "
             f"sft={sft.get('lines', 0)}  "
+            f"P/F/S {eps.get('passed', 0)}/{eps.get('failed', 0)}/{eps.get('startup_failed', 0)} "
+            f"done {eps.get('completed', 0)}/{eps.get('total', 0)}  "
             f"{smoke_s}  "
             f"OpenAI≈${rem.get('openai')}  Mistral≈${rem.get('mistral')}"
         )
@@ -81,11 +84,11 @@ def menu() -> str:
   3) Smoke  — OpenAI + Mistral Ready/HTTP200
   4) Pilot  — 5 hard OpenAI (detach)
   5) Pilot  — 5 hard Mistral (detach)
-  6) FULL SPLIT — 20 hard OpenAI + 80 Mistral DeepSeek
-      (detach; parallel 10 — keep ≤15 for ~22 RPS)
+  6) EXTRA300 SPLIT — g101–400 overnight
+      OpenAI 150 hard + Mistral 150 mid; 30 boxes × 10 unique faults
   7) Fetch all  (keep sandboxes)
   8) Fetch all  + delete sandboxes
-  9) Watch status every 20s  (Ctrl+C to stop)
+  9) Watch status every 15s  (Ctrl+C to stop)
 
   0) Quit
 """
@@ -105,14 +108,14 @@ def main() -> int:
         "5": ["setup_and_run.py", "--pilot", "--pilot-count", "5", "--mistral", "--yes"],
         "6": [
             "setup_and_run.py",
-            "--full-split",
+            "--extra300-split",
             "--yes",
             "--parallel-sandboxes",
-            "10",
+            "30",
         ],
         "7": ["setup_and_run.py", "--yes", "--fetch-parallel"],
         "8": ["setup_and_run.py", "--yes", "--fetch-parallel", "--delete-sandbox"],
-        "9": ["observe.py", "--watch", "20"],
+        "9": ["observe.py", "--watch", "15"],
     }
 
     while True:

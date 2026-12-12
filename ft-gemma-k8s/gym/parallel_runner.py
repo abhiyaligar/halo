@@ -285,6 +285,20 @@ def status_all_parallel(
     done = sum(1 for r in active if r.get("phase") == "done" or r.get("report_ready"))
     running = sum(1 for r in active if r.get("running") or r.get("phase") == "running")
     errors = sum(1 for r in active if (not r.get("ok")) or r.get("phase") == "error")
+
+    def _sum_int(key: str) -> int:
+        return sum(int(r[key]) for r in active if r.get(key) is not None)
+
+    # Episode outcome counters (from suite status.json when present).
+    ep_passed = _sum_int("passed")
+    ep_failed = _sum_int("failed")
+    ep_startup = _sum_int("startup_failed")
+    ep_completed = _sum_int("completed")
+    ep_total = _sum_int("total")
+    if ep_total <= 0:
+        ep_total = sum(len(r.get("faults") or []) for r in active)
+    ep_added = _sum_int("added") or ep_total
+
     summary = {
         "sandboxes": len(active),
         "done": done,
@@ -293,6 +307,14 @@ def status_all_parallel(
         "gone": len(gone_ids),
         "gone_pruned": bool(pruned),
         "unknown": len(active) - done - running - errors,
+        "episodes": {
+            "passed": ep_passed,
+            "failed": ep_failed,
+            "startup_failed": ep_startup,
+            "completed": ep_completed,
+            "added": ep_added,
+            "total": ep_total,
+        },
         "workers": active,
         "gone_workers": [r for r in results if r.get("phase") == "gone" or r.get("gone")],
     }
@@ -324,6 +346,11 @@ def status_all_parallel(
     log(
         f"[status] done={done} running={running} errors={errors} "
         f"gone={len(gone_ids)} total_active={len(active)} → {path}"
+    )
+    log(
+        f"[episodes] passed={ep_passed} failed={ep_failed} "
+        f"startup_failed={ep_startup} completed={ep_completed}/{ep_total} "
+        f"(added={ep_added})"
     )
     return summary
 
@@ -427,6 +454,42 @@ def shard_faults(faults: list[str], n: int) -> list[list[str]]:
     for i, fault in enumerate(faults):
         shards[i % n].append(fault)
     return [s for s in shards if s]
+
+
+def shard_faults_chunks(
+    faults: list[str],
+    *,
+    chunk_size: int = 10,
+    sandboxes: int | None = None,
+) -> list[list[str]]:
+    """Contiguous chunks: each sandbox runs chunk_size distinct faults in order.
+
+    No overlap across shards. Raises if counts cannot form exact equal chunks
+    when sandboxes is set, or if any fault id repeats in the input list.
+    """
+    chunk_size = max(1, int(chunk_size))
+    if len(faults) != len(set(faults)):
+        raise RuntimeError("duplicate fault ids in shard input")
+    if sandboxes is not None:
+        n = max(1, int(sandboxes))
+        if len(faults) != n * chunk_size:
+            raise RuntimeError(
+                f"need exactly {n}×{chunk_size}={n * chunk_size} faults for "
+                f"equal chunks; got {len(faults)}"
+            )
+    elif len(faults) % chunk_size != 0:
+        raise RuntimeError(
+            f"fault count {len(faults)} is not divisible by chunk_size={chunk_size}"
+        )
+    else:
+        n = len(faults) // chunk_size
+    shards = [list(faults[i * chunk_size : (i + 1) * chunk_size]) for i in range(n)]
+    flat = [f for s in shards for f in s]
+    if len(flat) != len(set(flat)):
+        raise RuntimeError("shard overlap detected in contiguous chunks")
+    if any(len(s) != chunk_size for s in shards):
+        raise RuntimeError("uneven contiguous chunk sizes")
+    return shards
 
 
 def _worker_provider_smoke(
@@ -534,7 +597,7 @@ def run_provider_smoke(
 ) -> dict[str, Any]:
     """Two (or N) parallel detached sandboxes — one per provider — baseline HTTP 200 check.
 
-    Loads OPENAI_* / MISTRAL_* from gym/.env. No fault inject, no LLM episode.
+    Loads OPENAI_* / MISTRAL_* from repo-root .env. No fault inject, no LLM episode.
     """
     from providers import apply_provider_to_values, read_dotenv, resolve_provider
 
@@ -882,11 +945,24 @@ def run_parallel_suite(
     faults: list[str] | None = None,
     values: dict[str, str] | None = None,
     provider: str = "",
+    chunk_size: int | None = None,
 ) -> dict[str, Any]:
-    """Launch N detached suites with disjoint fault shards (teacher/baseline)."""
+    """Launch N detached suites with disjoint fault shards (teacher/baseline).
+
+    If chunk_size is set, use contiguous equal chunks (each sandbox runs that
+    many distinct faults in order, no repeats across sandboxes).
+    """
     host.apply_catalog(catalog)
     selected = list(faults) if faults is not None else list(host.FAULT_FAMILIES)
-    shards = shard_faults(selected, sandboxes)
+    if chunk_size is not None:
+        shards = shard_faults_chunks(
+            selected, chunk_size=int(chunk_size), sandboxes=sandboxes
+        )
+    else:
+        shards = shard_faults(selected, sandboxes)
+    flat = [f for s in shards for f in s]
+    if len(flat) != len(set(flat)):
+        raise RuntimeError("shard overlap detected")
     if values is None:
         values = host.load_or_prompt_env(interactive=False)
     states = []
@@ -897,7 +973,7 @@ def run_parallel_suite(
             time.sleep(stagger_s)
         log(
             f"[parallel-suite] provider={provider or values.get('PROVIDER','')} "
-            f"sandbox {i} faults={len(shard)} first={shard[0]}"
+            f"sandbox {i} faults={len(shard)} first={shard[0]} last={shard[-1]}"
         )
         try:
             host.run_detached_suite(values, mode=mode, faults=shard)
