@@ -21,11 +21,13 @@ size_categories:
 
 Verified teacher trajectories for Supervised Fine-Tuning of `google/gemma-3-12b-it` on a synthetic Kubernetes troubleshooting gym (Daytona sandboxes). Each row is a successful episode (`reward = 1`) with chat `messages` suitable for Halo SFT (`conversation_field: messages`).
 
-## Important
+## Dataset scope
 
-- **Train set only.** Does **not** include the frozen eval holdout (`faults/eval/`, 30 scenarios).
-- Synthetic gym faults (`mid_g*` / `hard_g*`), not production cluster dumps.
-- Generated with teacher models (see `model` field / `generated_with` in the competition manifest).
+- The dataset contains successful teacher trajectories from synthetic Gym faults.
+- All 40 evaluation cases are held out from training.
+- Teacher models are recorded in the `model` field.
+
+See the [Modal training and serving guide](../docs/TRAINING.md) for the workflow.
 
 ## Format
 

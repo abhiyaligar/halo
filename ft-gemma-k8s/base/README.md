@@ -1,19 +1,14 @@
-# Base eval (frozen holdout)
+# Base Gemma 3 evaluation
 
-Summaries for the **unadapted** `google/gemma-3-12b-it` agent on the K8s SRE gym.
+The unadapted `google/gemma-3-12b-it` baseline ran on OpenRouter with Daytona concurrency
+set to 20 and fault hints disabled. The recorded baseline date is Dec 12, 2026.
 
-| File | Role |
-|------|------|
-| `base_eval_summary.json` | Headline counts + pass/fail ids |
-| `base_eval_report.json` | Per-episode rows (eval catalog only) |
+The base model passed **6 of 40 cases (15%)** on the full frozen evaluation set.
 
-## Current baseline (2026-12-12)
+The verified passes were `easy_01_image_pull`, `mid_02_probe_path`,
+`mid_03_readiness_only`, `mid_06_missing_configmap_ref`,
+`mid_09_replicas_zero`, and `hard_09_quota_starvation`.
 
-| Set | Score | Conditions |
-|-----|------:|------------|
-| **Eval (headline)** | **6 / 30** | OpenRouter `google/gemma-3-12b-it`, Daytona ×20 parallel, `reveal_fault=false` |
-| Cascading (stress) | **0 / 10** | Same wave; not the competition headline |
-
-Passed eval ids: `easy_01`, `mid_02`, `mid_03`, `mid_06`, `mid_09`, `hard_09`.
-
-Episode dumps stay under `gym/detached_parallel/` (gitignored); only these summary files are committed.
+- [Base summary](base_eval_summary.json) records totals, case IDs, and the cascading stress result.
+- [Standard-case episode report](base_eval_report.json) contains the per-case frozen results.
+- [Evaluation record](../docs/EVALUATION.md) compares the base and LoRA SFT runs.

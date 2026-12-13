@@ -31,11 +31,19 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import setup_and_run as host  # noqa: E402
+from host.artifacts import artifact_lock as _artifact_lock  # noqa: E402
+from host.artifacts import backup_counts, verify_worker_download  # noqa: E402
+from host.run_state import (  # noqa: E402
+    FETCH_ROOT,
+    PARALLEL_DETACH_STATE,
+    PROVIDER_ROUTES_STATE,
+    load_parallel_detach_states,
+    run_artifact_root,
+    summarize_parallel_progress,
+    write_json_atomic,
+)
 
 REPORT_DIR = ROOT / "parallel_reports"
-PARALLEL_DETACH_STATE = ROOT / "last_parallel_detach.json"
-PROVIDER_ROUTES_STATE = ROOT / "last_provider_routes.json"
-FETCH_ROOT = ROOT / "detached_parallel"
 PRINT_LOCK = threading.Lock()
 
 
@@ -78,9 +86,15 @@ def is_sandbox_gone(exc_or_msg: BaseException | str) -> bool:
     )
 
 
-def prune_gone_sandbox_ids(gone_ids: set[str]) -> list[str]:
+def prune_gone_sandbox_ids(
+    gone_ids: set[str], *, state_path: Path | None = None
+) -> list[str]:
     """Drop deleted sandbox ids from host detach state files. Returns paths touched."""
     if not gone_ids:
+        return []
+    # Scoped run manifests are the scoring record; retain their worker IDs so
+    # later reports can still account for fetched artifacts from expired sandboxes.
+    if state_path is not None:
         return []
     touched: list[str] = []
 
@@ -155,68 +169,21 @@ def prune_gone_sandbox_ids(gone_ids: set[str]) -> list[str]:
     return touched
 
 
-def load_parallel_detach_states(path: Path | None = None) -> list[dict[str, Any]]:
-    """Collect sandbox states from parallel / multi-route detach JSON files."""
-    states: list[dict[str, Any]] = []
-    seen: set[str] = set()
-
-    def _add(items: list[dict[str, Any]]) -> None:
-        for st in items:
-            sid = str(st.get("sandbox_id") or "")
-            if not sid or sid in seen:
-                continue
-            seen.add(sid)
-            states.append(st)
-
-    candidates: list[Path] = []
-    if path is not None:
-        candidates.append(path)
-    else:
-        candidates.extend(
-            [
-                PARALLEL_DETACH_STATE,
-                PROVIDER_ROUTES_STATE,
-                host.DETACH_STATE,  # single-sandbox --pilot / --detach
-            ]
-        )
-
-    for p in candidates:
-        if not p.is_file():
-            continue
-        raw = json.loads(p.read_text(encoding="utf-8"))
-        if isinstance(raw, list):
-            # last_provider_routes.json: list of multi-state blobs
-            for blob in raw:
-                if isinstance(blob, dict) and "states" in blob:
-                    _add(list(blob.get("states") or []))
-                elif isinstance(blob, dict) and blob.get("sandbox_id"):
-                    _add([blob])
-        elif isinstance(raw, dict):
-            if "states" in raw:
-                _add(list(raw.get("states") or []))
-            elif raw.get("sandbox_id"):
-                _add([raw])
-
-    if not states:
-        raise SystemExit(
-            f"No detach state found. Expected {PARALLEL_DETACH_STATE.name}, "
-            f"{PROVIDER_ROUTES_STATE.name}, or {host.DETACH_STATE.name} after --detach/--pilot/--smoke."
-        )
-    return states
-
-
 def status_all_parallel(
     values: dict[str, str],
     *,
     workers: int = 16,
     state_path: Path | None = None,
+    quiet: bool = False,
+    backup_artifacts: bool = False,
 ) -> dict[str, Any]:
     """Probe status of every detached parallel sandbox.
 
     Writes gym/detached_parallel/STATUS_SUMMARY.json and prints a compact table.
     """
-    states = load_parallel_detach_states(state_path)
-    FETCH_ROOT.mkdir(parents=True, exist_ok=True)
+    states = load_parallel_detach_states(state_path, allow_empty=True)
+    run_root = run_artifact_root(state_path)
+    run_root.mkdir(parents=True, exist_ok=True)
     results: list[dict[str, Any]] = []
 
     def _one(st: dict[str, Any]) -> dict[str, Any]:
@@ -256,9 +223,25 @@ def status_all_parallel(
                     "phase": "error",
                     "error": str(exc),
                 }
+        if backup_artifacts and row.get("phase") not in {"gone", "error"}:
+            try:
+                worker_id = int(st.get("worker_id", -1))
+            except (TypeError, ValueError):
+                worker_id = -1
+            out_dir = run_root / f"w{worker_id:03d}_{sid[:8]}"
+            with _artifact_lock(out_dir):
+                try:
+                    row["artifact_backup"] = host.backup_detached_artifacts(
+                        values,
+                        state_override=st,
+                        out_dir=out_dir,
+                    )
+                except Exception:  # noqa: BLE001 — artifact capture cannot fail the poll
+                    row["artifact_backup"] = backup_counts(errors=1)
         return row
 
-    log(f"[status] probing {len(states)} sandboxes (workers={workers})")
+    if not quiet:
+        log(f"[status] probing {len(states)} sandboxes (workers={workers})")
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
         futs = [pool.submit(_one, st) for st in states]
         for fut in as_completed(futs):
@@ -276,13 +259,30 @@ def status_all_parallel(
         for r in results
         if r.get("phase") == "gone" or r.get("gone")
     }
-    pruned = prune_gone_sandbox_ids(gone_ids)
-    if pruned:
+    pruned = prune_gone_sandbox_ids(gone_ids, state_path=state_path)
+    if pruned and not quiet:
         log(f"[status] pruned {len(gone_ids)} gone sandbox(es) from: {', '.join(Path(p).name for p in pruned)}")
+
+    manifest: dict[str, Any] = {}
+    if state_path is not None:
+        raw_manifest = json.loads(state_path.read_text(encoding="utf-8"))
+        if isinstance(raw_manifest, dict):
+            manifest = raw_manifest
+    progress = summarize_parallel_progress(manifest, states, results)
+    launch_status = str(manifest.get("launch_status") or "unknown")
+    all_reports_ready = (
+        progress["expected_workers"] > 0
+        and progress["launched_workers"] == progress["expected_workers"]
+        and progress["ready_workers"] == progress["expected_workers"]
+    )
 
     # Drop gone rows from the live view so progress isn't polluted by deleted smoke.
     active = [r for r in results if r.get("phase") != "gone" and not r.get("gone")]
-    done = sum(1 for r in active if r.get("phase") == "done" or r.get("report_ready"))
+    done = sum(
+        1
+        for r in active
+        if r.get("phase") == "done" and r.get("report_ready") and not r.get("running")
+    )
     running = sum(1 for r in active if r.get("running") or r.get("phase") == "running")
     errors = sum(1 for r in active if (not r.get("ok")) or r.get("phase") == "error")
 
@@ -294,19 +294,34 @@ def status_all_parallel(
     ep_failed = _sum_int("failed")
     ep_startup = _sum_int("startup_failed")
     ep_completed = _sum_int("completed")
-    ep_total = _sum_int("total")
+    ep_total = progress["expected_cases"] or _sum_int("total")
     if ep_total <= 0:
         ep_total = sum(len(r.get("faults") or []) for r in active)
     ep_added = _sum_int("added") or ep_total
 
     summary = {
         "sandboxes": len(active),
+        "expected_workers": progress["expected_workers"],
+        "launched_workers": progress["launched_workers"],
+        "ready_workers": progress["ready_workers"],
+        "expected_cases": progress["expected_cases"],
+        "assigned_cases": progress["assigned_cases"],
+        "launch_status": launch_status,
+        "all_reports_ready": all_reports_ready,
         "done": done,
         "running": running,
         "errors": errors,
         "gone": len(gone_ids),
         "gone_pruned": bool(pruned),
-        "unknown": len(active) - done - running - errors,
+        "unknown": len(active) - progress["ready_workers"] - running - errors,
+        "report_watch": {
+            "launch_status": launch_status,
+            "ready_workers": progress["ready_workers"],
+            "launched_workers": progress["launched_workers"],
+            "expected_workers": progress["expected_workers"],
+            "all_reports_ready": all_reports_ready,
+        },
+        "case_sharding": progress,
         "episodes": {
             "passed": ep_passed,
             "failed": ep_failed,
@@ -317,41 +332,66 @@ def status_all_parallel(
         },
         "workers": active,
         "gone_workers": [r for r in results if r.get("phase") == "gone" or r.get("gone")],
+        "artifact_backup": {
+            "enabled": backup_artifacts,
+            "episodes_added": sum(
+                int((r.get("artifact_backup") or {}).get("episodes_added") or 0)
+                for r in active
+            ),
+            "active_updated_workers": sum(
+                bool((r.get("artifact_backup") or {}).get("active_updated"))
+                for r in active
+            ),
+            "report_updated_workers": sum(
+                bool((r.get("artifact_backup") or {}).get("report_updated"))
+                for r in active
+            ),
+            "errors": sum(
+                int((r.get("artifact_backup") or {}).get("errors") or 0)
+                for r in active
+            ),
+        },
     }
-    path = FETCH_ROOT / "STATUS_SUMMARY.json"
+    path = run_root / "STATUS_SUMMARY.json"
     path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
 
     # Compact console table
-    log(
-        f"{'w':>4}  {'sandbox':10}  {'phase':8}  {'done':>9}  {'cur':24}  provider"
-    )
-    for r in active:
-        wid = r.get("worker_id")
-        wid_s = f"{wid}" if wid is not None else "-"
-        completed = r.get("completed")
-        total = r.get("total")
-        prog = (
-            f"{completed}/{total}"
-            if completed is not None and total is not None
-            else "-"
-        )
-        cur = str(r.get("current") or "")[:24] or "-"
+    if not quiet:
         log(
-            f"{wid_s:>4}  {str(r.get('sandbox_id', ''))[:8]:10}  "
-            f"{str(r.get('phase') or '?'):8}  {prog:>9}  {cur:24}  "
-            f"{r.get('provider') or '-'}"
+            f"{'w':>4}  {'sandbox':10}  {'phase':8}  {'done':>9}  {'cur':24}  provider"
         )
-    if gone_ids:
-        log(f"[status] gone (deleted, ignored)={len(gone_ids)}")
-    log(
-        f"[status] done={done} running={running} errors={errors} "
-        f"gone={len(gone_ids)} total_active={len(active)} → {path}"
-    )
-    log(
-        f"[episodes] passed={ep_passed} failed={ep_failed} "
-        f"startup_failed={ep_startup} completed={ep_completed}/{ep_total} "
-        f"(added={ep_added})"
-    )
+        for r in active:
+            wid = r.get("worker_id")
+            wid_s = f"{wid}" if wid is not None else "-"
+            completed = r.get("completed")
+            total = r.get("total")
+            prog = (
+                f"{completed}/{total}"
+                if completed is not None and total is not None
+                else "-"
+            )
+            cur = str(r.get("current") or "")[:24] or "-"
+            log(
+                f"{wid_s:>4}  {str(r.get('sandbox_id', ''))[:8]:10}  "
+                f"{str(r.get('phase') or '?'):8}  {prog:>9}  {cur:24}  "
+                f"{r.get('provider') or '-'}"
+            )
+        if gone_ids:
+            log(f"[status] gone (deleted, ignored)={len(gone_ids)}")
+        log(
+            f"[status] done={done} running={running} errors={errors} "
+            f"gone={len(gone_ids)} total_active={len(active)} → {path}"
+        )
+        log(
+            f"[episodes] passed={ep_passed} failed={ep_failed} "
+            f"startup_failed={ep_startup} completed={ep_completed}/{ep_total} "
+            f"(added={ep_added})"
+        )
+        log(
+            f"[progress] workers ready={progress['ready_workers']}/"
+            f"{progress['expected_workers']} cases assigned="
+            f"{progress['assigned_cases']}/{progress['expected_cases']}"
+        )
     return summary
 
 
@@ -370,14 +410,17 @@ def fetch_all_parallel(
       gym/detached_parallel/FETCH_SUMMARY.json
       ft-gemma-k8s/sft/sft_traces.jsonl   (teacher sft_candidate rows, if merge_sft)
     """
+    if delete and state_path is None:
+        raise ValueError("--delete-sandboxes requires an explicit --state-file")
     states = load_parallel_detach_states(state_path)
-    FETCH_ROOT.mkdir(parents=True, exist_ok=True)
+    run_root = run_artifact_root(state_path)
+    run_root.mkdir(parents=True, exist_ok=True)
     results: list[dict[str, Any]] = []
 
     def _one(st: dict[str, Any]) -> dict[str, Any]:
         sid = st["sandbox_id"]
         worker_id = st.get("worker_id", -1)
-        out = FETCH_ROOT / f"w{worker_id:03d}_{sid[:8]}"
+        out = run_root / f"w{worker_id:03d}_{sid[:8]}"
         row: dict[str, Any] = {
             "worker_id": worker_id,
             "sandbox_id": sid,
@@ -389,20 +432,27 @@ def fetch_all_parallel(
             host.detached_fetch(
                 values,
                 sandbox_id=sid,
-                delete_sandbox=delete,
+                delete_sandbox=False,
                 state_override=st,
                 merge_sft=merge_sft,
                 out_dir=out,
             )
             episodes = list(out.glob("episode_*.json"))
             row["episodes"] = len(episodes)
-            row["ok"] = True
+            complete, detail = verify_worker_download(st, out)
+            row["download_complete"] = complete
+            row["download_detail"] = detail
+            row["ok"] = complete
+            if not complete:
+                row["error"] = detail
         except Exception as exc:  # noqa: BLE001
             if is_sandbox_gone(exc):
-                row["ok"] = True
+                row["ok"] = False
                 row["gone"] = True
                 row["phase"] = "gone"
                 row["episodes"] = len(list(out.glob("episode_*.json")))
+                row["download_complete"] = False
+                row["download_detail"] = "sandbox is gone; final artifacts could not be confirmed"
                 row["note"] = "sandbox already deleted/expired — not counted as fetch failure"
                 log(f"[fetch] GONE sandbox={sid[:8]} (ignored)")
             else:
@@ -421,21 +471,67 @@ def fetch_all_parallel(
     results.sort(key=lambda r: (r.get("worker_id", 0), r.get("sandbox_id", "")))
     gone_ids = {str(r.get("sandbox_id")) for r in results if r.get("gone")}
     if gone_ids:
-        prune_gone_sandbox_ids(gone_ids)
-    failed = sum(1 for r in results if not r.get("ok") and not r.get("gone"))
+        prune_gone_sandbox_ids(gone_ids, state_path=state_path)
+    failed = sum(1 for r in results if not r.get("ok"))
+    delete_blocked = False
+    delete_errors: list[str] = []
+    deleted_ids: list[str] = []
+    if delete:
+        if failed or len(results) != len(states) or any(not r.get("download_complete") for r in results):
+            delete_blocked = True
+            log("[fetch] delete blocked: at least one selected worker has incomplete artifacts")
+        else:
+            status = status_all_parallel(values, workers=workers, state_path=state_path)
+            status_rows = status.get("workers") or []
+            ready_to_delete = (
+                len(status_rows) == len(states)
+                and status.get("running") == 0
+                and status.get("errors") == 0
+                and status.get("unknown") == 0
+                and status.get("gone") == 0
+                and all(
+                    row.get("report_ready")
+                    and not row.get("running")
+                    and row.get("phase") == "done"
+                    for row in status_rows
+                )
+            )
+            if not ready_to_delete:
+                delete_blocked = True
+                log("[fetch] delete blocked: a selected worker is running or not fully reported")
+            else:
+                daytona = host.build_daytona_client(values)
+                try:
+                    for st in states:
+                        sid = str(st["sandbox_id"])
+                        try:
+                            sandbox = host._get_sandbox(daytona, sid)
+                            daytona.v0.delete(sandbox)
+                            deleted_ids.append(sid)
+                        except Exception as exc:  # noqa: BLE001
+                            delete_errors.append(f"{sid}: {exc}")
+                            log(f"[fetch] delete failed for {sid[:8]}: {exc}")
+                finally:
+                    close = getattr(daytona, "close", None)
+                    if callable(close):
+                        close()
     summary = {
         "sandboxes": len(results),
         "ok": sum(1 for r in results if r.get("ok") and not r.get("gone")),
         "gone": len(gone_ids),
         "failed": failed,
         "episodes": sum(int(r.get("episodes") or 0) for r in results),
-        "out_root": str(FETCH_ROOT),
+        "out_root": str(run_root),
         "sft_traces": str(host.SFT_TRACES),
         "merge_sft": merge_sft,
-        "deleted": delete,
+        "delete_requested": delete,
+        "deleted": len(deleted_ids) == len(states),
+        "deleted_sandboxes": deleted_ids,
+        "delete_blocked": delete_blocked,
+        "delete_errors": delete_errors,
         "workers": results,
     }
-    summary_path = FETCH_ROOT / "FETCH_SUMMARY.json"
+    summary_path = run_root / "FETCH_SUMMARY.json"
     summary_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
     log(
         f"[fetch] done ok={summary['ok']} gone={summary['gone']} "
@@ -449,11 +545,22 @@ def fetch_all_parallel(
 
 def shard_faults(faults: list[str], n: int) -> list[list[str]]:
     """Round-robin shard so each sandbox gets a unique disjoint subset."""
+    if len(faults) != len(set(faults)):
+        raise ValueError("duplicate fault ids in shard input")
     n = max(1, int(n))
     shards: list[list[str]] = [[] for _ in range(n)]
     for i, fault in enumerate(faults):
         shards[i % n].append(fault)
     return [s for s in shards if s]
+
+
+def validate_fault_shards(faults: list[str], shards: list[list[str]]) -> None:
+    """Require every selected case exactly once across the worker shards."""
+    flat = [fault for shard in shards for fault in shard]
+    if len(flat) != len(set(flat)):
+        raise RuntimeError("shard overlap detected")
+    if len(flat) != len(faults) or set(flat) != set(faults):
+        raise RuntimeError("shards do not cover the selected cases exactly once")
 
 
 def shard_faults_chunks(
@@ -599,7 +706,7 @@ def run_provider_smoke(
 
     Loads OPENAI_* / MISTRAL_* from repo-root .env. No fault inject, no LLM episode.
     """
-    from providers import apply_provider_to_values, read_dotenv, resolve_provider
+    from host.providers import apply_provider_to_values, read_dotenv, resolve_provider
 
     dotenv = read_dotenv(host.ENV_PATH)
     base_values = host.load_or_prompt_env(interactive=False)
@@ -846,10 +953,7 @@ def run_parallel_inject_validate(
     if max_faults is not None:
         selected = selected[: max(0, max_faults)]
     shards = shard_faults(selected, sandboxes)
-    # Disjointness check
-    flat = [f for s in shards for f in s]
-    if len(flat) != len(set(flat)):
-        raise RuntimeError("shard overlap detected")
+    validate_fault_shards(selected, shards)
     firsts = [s[0] for s in shards]
     if len(firsts) != len(set(firsts)):
         raise RuntimeError("multiple sandboxes share the same first fault")
@@ -946,6 +1050,7 @@ def run_parallel_suite(
     values: dict[str, str] | None = None,
     provider: str = "",
     chunk_size: int | None = None,
+    state_path: Path | None = None,
 ) -> dict[str, Any]:
     """Launch N detached suites with disjoint fault shards (teacher/baseline).
 
@@ -953,64 +1058,103 @@ def run_parallel_suite(
     many distinct faults in order, no repeats across sandboxes).
     """
     host.apply_catalog(catalog)
+    host.guard_teacher_catalog(mode, catalog)
     selected = list(faults) if faults is not None else list(host.FAULT_FAMILIES)
+    host.guard_teacher_faults(mode, selected)
+    if not selected:
+        raise ValueError("parallel suite requires at least one selected case")
+    if state_path is not None and state_path.exists():
+        raise FileExistsError(f"run state already exists; choose a unique path: {state_path}")
     if chunk_size is not None:
         shards = shard_faults_chunks(
             selected, chunk_size=int(chunk_size), sandboxes=sandboxes
         )
     else:
         shards = shard_faults(selected, sandboxes)
-    flat = [f for s in shards for f in s]
-    if len(flat) != len(set(flat)):
-        raise RuntimeError("shard overlap detected")
+    validate_fault_shards(selected, shards)
     if values is None:
         values = host.load_or_prompt_env(interactive=False)
     states = []
-    # Stagger creates so Mistral DeepSeek (~22 RPS) / Daytona are less likely to spike.
-    stagger_s = float(os.environ.get("HALO_SANDBOX_STAGGER_SECONDS", "0.15") or "0.15")
-    for i, shard in enumerate(shards):
-        if i and stagger_s > 0:
-            time.sleep(stagger_s)
-        log(
-            f"[parallel-suite] provider={provider or values.get('PROVIDER','')} "
-            f"sandbox {i} faults={len(shard)} first={shard[0]} last={shard[-1]}"
-        )
-        try:
-            host.run_detached_suite(values, mode=mode, faults=shard)
-        except SystemExit as exc:
-            log(f"[parallel-suite] sandbox {i} aborted: {exc}")
-            break
-        state = json.loads(host.DETACH_STATE.read_text(encoding="utf-8"))
-        state["worker_id"] = i
-        state["faults"] = shard
-        state["provider"] = provider or values.get("PROVIDER", "")
-        state["model"] = values.get("MODEL_NAME", "")
-        state["base_url"] = values.get("API_BASE_URL", "")
-        states.append(state)
+    path = state_path if state_path is not None else PARALLEL_DETACH_STATE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    created_at = time.time()
     multi = {
         "catalog": catalog,
         "mode": mode,
         "provider": provider or values.get("PROVIDER", ""),
         "model": values.get("MODEL_NAME", ""),
-        "sandboxes": len(states),
-        "shard_first_faults": [s["faults"][0] for s in states],
+        "verifier_recovery": values.get("HALO_VERIFIER_RECOVERY", "1") != "0",
+        "created_at": created_at,
+        "updated_at": created_at,
+        "launch_status": "launching",
+        "sandboxes": 0,
+        "expected_faults": selected,
+        "expected_sets": {fault: host.SCENARIO_META[fault].get("set", catalog) for fault in selected},
+        "shard_first_faults": [shard[0] for shard in shards],
         "states": states,
+        "artifacts_dir": str(run_artifact_root(state_path).resolve()),
     }
-    path = ROOT / "last_parallel_detach.json"
-    path.write_text(json.dumps(multi, indent=2), encoding="utf-8")
+
+    def persist_state() -> None:
+        multi["sandboxes"] = len(states)
+        multi["updated_at"] = time.time()
+        multi["states"] = states
+        write_json_atomic(path, multi)
+
+    persist_state()
+    # Stagger creates so Mistral DeepSeek (~22 RPS) / Daytona are less likely to spike.
+    stagger_s = float(os.environ.get("HALO_SANDBOX_STAGGER_SECONDS", "0.15") or "0.15")
+    try:
+        for i, shard in enumerate(shards):
+            if i and stagger_s > 0:
+                time.sleep(stagger_s)
+            log(
+                f"[parallel-suite] provider={provider or values.get('PROVIDER','')} "
+                f"sandbox {i} faults={len(shard)} first={shard[0]} last={shard[-1]}"
+            )
+            try:
+                state = host.run_detached_suite(
+                    values,
+                    mode=mode,
+                    faults=shard,
+                    write_legacy_state=False,
+                )
+            except SystemExit as exc:
+                multi["launch_error"] = {"worker_id": i, "faults": shard, "message": str(exc)}
+                log(f"[parallel-suite] Worker {i} failed to launch: {exc}")
+                break
+            if not isinstance(state, dict) or not state.get("sandbox_id"):
+                raise RuntimeError(
+                    f"detached suite did not return worker {i}'s sandbox state"
+                )
+            if any(worker["sandbox_id"] == state["sandbox_id"] for worker in states):
+                raise RuntimeError(f"Daytona returned an existing sandbox for worker {i}")
+            state["worker_id"] = i
+            state["faults"] = shard
+            state["catalog"] = catalog
+            state["provider"] = provider or values.get("PROVIDER", "")
+            state["model"] = values.get("MODEL_NAME", "")
+            state["base_url"] = values.get("API_BASE_URL", "")
+            states.append(state)
+            persist_state()
+    finally:
+        multi["launch_status"] = "complete" if len(states) == len(shards) else "partial"
+        persist_state()
+    if multi["launch_status"] == "partial":
+        log(f"[parallel-suite] Started {len(states)}/{len(shards)} workers. Started workers remain detached.")
     log(f"Wrote {path}")
     return multi
 
 
 def main(argv: list[str] | None = None) -> int:
-    from providers import add_provider_args, apply_provider_to_values, build_provider_jobs, read_dotenv
+    from host.providers import add_provider_args, apply_provider_to_values, build_provider_jobs, read_dotenv
 
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--catalog", choices=("eval", "gym", "cascading"), default="gym")
+    p.add_argument("--catalog", choices=("frozen", "eval", "gym", "cascading"), default="gym")
     p.add_argument("--sandboxes", type=int, default=10, help="Parallel sandbox count (e.g. 10 or 100)")
     p.add_argument(
         "--mode",
-        choices=("inject-validate", "suite-detach", "fetch", "status", "smoke"),
+        choices=("inject-validate", "suite-detach", "fetch", "status", "report", "smoke"),
         default="inject-validate",
     )
     p.add_argument("--suite-mode", choices=("2", "3"), default="3", help="For suite-detach: 2=baseline 3=teacher")
@@ -1035,7 +1179,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument(
         "--state-file",
         default="",
-        help="Optional path to last_parallel_detach.json (default: auto-detect)",
+        help="Unique output path for suite-detach; selected run state for status/fetch/report",
+    )
+    p.add_argument(
+        "--baseline-state-file",
+        default="",
+        help="Optional baseline run state for --mode report comparisons",
     )
     p.add_argument("--mid", action="store_true")
     p.add_argument("--hard", action="store_true")
@@ -1047,6 +1196,16 @@ def main(argv: list[str] | None = None) -> int:
         summary = run_provider_smoke(delete=args.delete_sandboxes)
         print(json.dumps({k: summary[k] for k in summary if k != "workers"}, indent=2))
         return 0 if summary["failed"] == 0 else 1
+
+    if args.mode == "report":
+        if not args.state_file.strip():
+            raise SystemExit("--mode report requires --state-file")
+        from host.eval_runs import summarize_state
+
+        baseline_path = Path(args.baseline_state_file) if args.baseline_state_file.strip() else None
+        summary = summarize_state(Path(args.state_file), baseline_state_path=baseline_path)
+        print(json.dumps(summary, indent=2))
+        return 0
 
     if args.mode in {"fetch", "status"}:
         values = host.load_or_prompt_env(interactive=not args.yes)
@@ -1067,8 +1226,15 @@ def main(argv: list[str] | None = None) -> int:
             merge_sft=not args.no_merge_sft,
         )
         print(json.dumps({k: summary[k] for k in summary if k != "workers"}, indent=2))
-        return 0 if summary["failed"] == 0 else 1
+        return 0 if (
+            summary["failed"] == 0
+            and not summary["delete_blocked"]
+            and not summary["delete_errors"]
+            and (not args.delete_sandboxes or summary["deleted"])
+        ) else 1
 
+    if args.mode == "suite-detach":
+        host.guard_teacher_catalog(args.suite_mode, args.catalog)
     host.apply_catalog(args.catalog)
     faults = list(host.FAULT_FAMILIES)
     if args.mid or args.hard:
@@ -1097,17 +1263,27 @@ def main(argv: list[str] | None = None) -> int:
     dotenv = read_dotenv(host.ENV_PATH)
     base_values = host.load_or_prompt_env(interactive=not args.yes)
     jobs = build_provider_jobs(args, dotenv=dotenv, faults=faults)
-    for job in jobs:
+    base_state_path = Path(args.state_file) if args.state_file.strip() else None
+    launch_failed = False
+    for job_index, job in enumerate(jobs):
         job_values = apply_provider_to_values(base_values, job["config"])
-        run_parallel_suite(
+        job_state_path = base_state_path
+        if base_state_path is not None and len(jobs) > 1:
+            suffix = f"_{job_index + 1}_{job['provider']}"
+            job_state_path = base_state_path.with_name(
+                f"{base_state_path.stem}{suffix}{base_state_path.suffix or '.json'}"
+            )
+        launch = run_parallel_suite(
             catalog=args.catalog,
             sandboxes=args.sandboxes,
             mode=args.suite_mode,
             faults=job["faults"],
             values=job_values,
             provider=job["provider"],
+            state_path=job_state_path,
         )
-    return 0
+        launch_failed |= launch["launch_status"] != "complete"
+    return int(launch_failed)
 
 
 if __name__ == "__main__":

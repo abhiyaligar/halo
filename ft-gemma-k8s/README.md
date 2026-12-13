@@ -1,34 +1,43 @@
-# ft-gemma K8s SRE
+# Gemma 3 Kubernetes troubleshooting
 
-```
-ft-gemma-k8s/
-  gym/     # Daytona host CLI, faults, parallel runner
-  base/    # base-eval summaries
-  sft/     # teacher traces → sft_traces.jsonl
-  docs/    # notes
-```
+This project fine-tunes Gemma 3 12B IT for multi-turn Kubernetes repair. Modal serves the LoRA
+adapter through vLLM, and Daytona runs isolated k3s environments that verify each repair.
 
-Full CLI / `.env` / smoke / parallel docs: **[`gym/README.md`](./gym/README.md)**.
+## Base and LoRA SFT results
 
-```bash
-# from halo-private/
-.\.venv\Scripts\pip install -r ft-gemma-k8s\gym\requirements.txt
-# fill keys in repo-root .env (see ft-gemma-k8s/gym/.env.example for gym keys)
-# DAYTONA_*, WHITECIRCLE_*, OPENAI_*, MISTRAL_*, MODEL_NAME, API_BASE_URL, …
+Each score covers all 40 cases in the frozen evaluation set.
 
-# Snapshot once
-.\.venv\Scripts\python.exe ft-gemma-k8s\gym\setup_and_run.py --mode 1 --yes
+| Run | Score |
+|---|---:|
+| Base Gemma 3 12B IT | **6/40 (15%)** |
+| LoRA SFT | **25/40 (62.5%)** |
 
-# Simple interactive panel
-.\.venv\Scripts\python.exe ft-gemma-k8s\gym\tui.py
+The LoRA SFT run recorded **19 more verified repairs**, an increase of **47.5 percentage points**
+over the base run. See the [evaluation record](docs/EVALUATION.md) for the conditions, run IDs,
+and targeted rerun history.
 
-# Dual-provider smoke (2 sandboxes: OpenAI + Mistral → Ready + HTTP 200)
-.\.venv\Scripts\python.exe ft-gemma-k8s\gym\setup_and_run.py --smoke --yes
+## Start the dashboard
 
-# 5-hard OpenAI pilot + observability
-.\.venv\Scripts\python.exe ft-gemma-k8s\gym\setup_and_run.py --pilot --yes
-.\.venv\Scripts\python.exe ft-gemma-k8s\gym\setup_and_run.py --observe --observe-live
+From the repository root in PowerShell:
 
-# Teacher suite example
-.\.venv\Scripts\python.exe ft-gemma-k8s\gym\setup_and_run.py --mode 3 --catalog gym --yes --openai --detach
-```
+~~~powershell
+.\.venv\Scripts\python.exe -m pip install -r ft-gemma-k8s\gym\requirements.txt
+.\.venv\Scripts\python.exe -X utf8 ft-gemma-k8s\gym\tui.py
+~~~
+
+Choose **Run the 40-case eval** to deploy or reuse a Modal endpoint, verify it, and launch
+eight Daytona workers. The [Gym guide](gym/README.md#run-all-40-cases-from-the-dashboard)
+covers credentials, observation, and artifact fetch.
+
+## Documentation
+
+| Document | Covers |
+|---|---|
+| [Evaluation results](docs/EVALUATION.md) | Base, LoRA SFT, full-run scores, and diagnostic reruns |
+| [Gym guide](gym/README.md) | Dashboard, scoring, saved runs, and file-by-file layout |
+| [Daytona CLI reference](gym/CLI_REFERENCE.md) | Provider routing, detached commands, and advanced recipes |
+| [Training and serving](docs/TRAINING.md) | Teacher collection, Modal SFT, and the pinned adapter |
+| [Documentation index](docs/README.md) | Snapshot, data, reports, holdouts, and project notes |
+
+The dashboard and evaluation code live in `gym/`. The Modal training recipe, serving entry
+point, and teacher data live in `sft/`. See the [file-by-file layout](gym/README.md#layout).

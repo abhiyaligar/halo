@@ -24,11 +24,16 @@ def _scenario_sort_key(sid: str) -> tuple:
 
 
 def scenario_ids(*, catalog: str | None = "eval") -> list[str]:
-    """Return scenario ids. catalog: eval | gym | cascading | all."""
+    """Return scenario ids. catalog: eval | gym | cascading | all.
+
+    ``eval`` is the scored set: frozen 30 + cascading 10 (=40).
+    ``cascading`` remains the 10-only subset for targeted runs.
+    """
     if catalog in (None, "all"):
         pool = SCENARIOS
     elif catalog == "eval":
-        pool = EVAL_SCENARIOS
+        # Merge cascading into eval so one mode-2 wave covers all 40 scored faults.
+        pool = {**EVAL_SCENARIOS, **CASCADING_SCENARIOS}
     elif catalog == "gym":
         pool = GYM_SCENARIOS
     elif catalog == "cascading":

@@ -9,7 +9,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
+import re
+import signal
 import subprocess
 import sys
 import time
@@ -23,7 +26,9 @@ SUITE_DIR = Path("/tmp/halo_suite")
 PROGRESS_PATH = SUITE_DIR / "progress.jsonl"
 REPORT_PATH = SUITE_DIR / "report.json"
 STATUS_PATH = SUITE_DIR / "status.json"
+ACTIVE_EPISODE_PATH = SUITE_DIR / "active_episode.json"
 LOG_PATH = SUITE_DIR / "suite.log"
+MAX_AGENT_TIMEOUT_SECONDS = 6 * 60 * 60
 
 
 def _log(msg: str) -> None:
@@ -87,6 +92,57 @@ def _run_fault_local(fault: str) -> str:
     assert_inject_broken(scenario_id=fault)
     return uid
 
+
+def _agent_timeout_seconds() -> float:
+    """Give the agent its episode budget plus a cleanup/final-verifier margin."""
+    explicit = os.environ.get("HALO_AGENT_TIMEOUT_SECONDS")
+    if explicit:
+        try:
+            timeout_s = float(explicit)
+            if math.isfinite(timeout_s):
+                return min(MAX_AGENT_TIMEOUT_SECONDS, max(1.0, timeout_s))
+        except ValueError:
+            pass
+    try:
+        wall_seconds = float(os.environ.get("HALO_EPISODE_WALL_SECONDS", "4800"))
+        if not math.isfinite(wall_seconds):
+            wall_seconds = 4800.0
+    except ValueError:
+        wall_seconds = 4800.0
+    return min(MAX_AGENT_TIMEOUT_SECONDS, max(60.0, wall_seconds + 300.0))
+
+
+def _output_text(value: str | bytes | None) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
+    return value
+
+
+def _terminate_agent_process_group(proc: subprocess.Popen[str]) -> tuple[str, str]:
+    """Stop the agent and any kubectl child it may have left running."""
+    try:
+        if os.name == "posix":
+            os.killpg(proc.pid, signal.SIGTERM)
+        else:
+            proc.terminate()
+    except (OSError, ProcessLookupError):
+        pass
+    try:
+        stdout, stderr = proc.communicate(timeout=5)
+    except subprocess.TimeoutExpired:
+        try:
+            if os.name == "posix":
+                os.killpg(proc.pid, signal.SIGKILL)
+            else:
+                proc.kill()
+        except (OSError, ProcessLookupError):
+            pass
+        stdout, stderr = proc.communicate()
+    return _output_text(stdout), _output_text(stderr)
+
+
 def _run_agent(
     *,
     fault: str,
@@ -110,18 +166,50 @@ def _run_agent(
         "",
         "--mode",
         agent_mode,
+        "--progress-path",
+        str(ACTIVE_EPISODE_PATH),
     ]
-    proc = subprocess.run(cmd, text=True, capture_output=True, check=False, env=env)
-    out = (proc.stdout or "") + "\n" + (proc.stderr or "")
+    timeout_s = _agent_timeout_seconds()
+    proc = subprocess.Popen(
+        cmd,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        env=env,
+        start_new_session=(os.name == "posix"),
+    )
+    timed_out = False
+    try:
+        stdout, stderr = proc.communicate(timeout=timeout_s)
+    except subprocess.TimeoutExpired:
+        timed_out = True
+        stdout, stderr = _terminate_agent_process_group(proc)
+
+    out = _output_text(stdout) + "\n" + _output_text(stderr)
     for line in out.splitlines():
         if line.startswith("HALO_AGENT_RESULT="):
             return json.loads(line[len("HALO_AGENT_RESULT=") :])
+    if timed_out:
+        turns = sum(1 for line in out.splitlines() if line.startswith("HALO_AGENT_TURN="))
+        session_match = re.search(r"(?m)^HALO_WC_EPISODE=(\S+)", out)
+        tail = out[-2000:]
+        return {
+            "success": False,
+            "reward": 0.0,
+            "turns": turns,
+            "session_id": session_match.group(1) if session_match else None,
+            "verifier": {
+                "success": False,
+                "reward": 0.0,
+                "note": "agent subprocess exceeded its wall-clock timeout",
+            },
+            "timeout": True,
+            "error": f"agent subprocess timed out after {timeout_s:g}s. Tail:\n{tail}",
+        }
     raise RuntimeError(
         f"agent produced no HALO_AGENT_RESULT for {fault} (exit={proc.returncode}). "
         f"Tail:\n{out[-2000:]}"
     )
-
-
 def run_suite(*, faults: list[str], agent_mode: str) -> dict[str, Any]:
     SUITE_DIR.mkdir(parents=True, exist_ok=True)
     if PROGRESS_PATH.exists():
@@ -139,6 +227,7 @@ def run_suite(*, faults: list[str], agent_mode: str) -> dict[str, Any]:
     skipped: list[str] = []
 
     for idx, fault in enumerate(faults, start=1):
+        ACTIVE_EPISODE_PATH.unlink(missing_ok=True)
         if stopped_credits:
             skipped.append(fault)
             row = {

@@ -18,6 +18,7 @@ import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
 from typing import Any
 
 from dotenv import dotenv_values
@@ -96,16 +97,19 @@ def resolve_provider(
     if name not in PROVIDER_DEFAULTS:
         raise SystemExit(f"unknown provider {name!r}; choose openai|mistral|openrouter")
     meta = PROVIDER_DEFAULTS[name]
-    key = (
-        (api_key or "").strip()
-        or dotenv.get(meta["key_env"], "").strip()
-        or (dotenv.get("OPENROUTER_API_KEY", "").strip() if name == "openrouter" else "")
-    )
     base = (
         (base_url or "").strip()
         or dotenv.get(meta["base_env"], "").strip()
         or meta["base_url"]
     )
+    target = urlsplit(base)
+    modal_endpoint = (
+        name == "openrouter"
+        and target.scheme == "https"
+        and (target.hostname or "").endswith((".modal.direct", ".modal.run"))
+    )
+    key_name = "MODEL_API_KEY" if modal_endpoint else meta["key_env"]
+    key = (api_key or "").strip() or dotenv.get(key_name, "").strip()
     # Fallbacks for openrouter legacy names already covered; for openai/mistral
     # also allow generic MODEL_NAME/API_BASE_URL if specific unset and flag selected.
     if name != "openrouter":
@@ -119,7 +123,7 @@ def resolve_provider(
     )
     if not key:
         raise SystemExit(
-            f"provider {name}: missing API key — set {meta['key_env']} in .env "
+            f"provider {name}: missing API key — set {key_name} in .env "
             f"or pass --api-key"
         )
     return ProviderConfig(name=name, model=model_name, base_url=base.rstrip("/"), api_key=key)

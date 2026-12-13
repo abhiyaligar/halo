@@ -46,6 +46,7 @@ COPY faults /opt/halo/faults
 COPY snapshot/fault_generator.py /opt/halo/fault_generator.py
 COPY snapshot/start_k8s.sh /opt/halo/start_k8s.sh
 COPY snapshot/sandbox_agent.py /opt/halo/sandbox_agent.py
+COPY snapshot/manifest_action.py /opt/halo/manifest_action.py
 COPY snapshot/suite_runner.py /opt/halo/suite_runner.py
 
 RUN chmod +x /opt/halo/start_k8s.sh \

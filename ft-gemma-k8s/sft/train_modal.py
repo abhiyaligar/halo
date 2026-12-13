@@ -211,6 +211,15 @@ def _run_sft(*, smoke: bool, hub_model_id: str | None) -> int:
     if rc == 0:
         volume.commit()
         print("[train_modal] volume.commit() after success", flush=True)
+        if hub_model_id:
+            from huggingface_hub import HfApi  # noqa: PLC0415
+
+            try:
+                revision = HfApi().model_info(hub_model_id, token=True).sha
+            except Exception as exc:
+                print(f"[train_modal] could not resolve Hub revision ({type(exc).__name__})", flush=True)
+            else:
+                print(f"[train_modal] Hub head after upload: {hub_model_id}@{revision}", flush=True)
     else:
         print(f"[train_modal] skip volume.commit(); sft returncode={rc}", flush=True)
     return rc

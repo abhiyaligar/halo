@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from functools import lru_cache
 import io
 import json
 import os
@@ -13,8 +14,13 @@ import tarfile
 import tempfile
 import time
 from pathlib import Path
+from typing import Any
 
 from dotenv import dotenv_values, set_key
+from httpx import NetworkError, RemoteProtocolError, TimeoutException
+
+from host.artifacts import backup_counts, backup_worker_artifacts
+from host.run_state import DETACH_STATE
 
 ROOT = Path(__file__).resolve().parent  # .../ft-gemma-k8s/gym
 PROJECT = ROOT.parent  # .../ft-gemma-k8s
@@ -23,7 +29,6 @@ SNAPSHOT_DIR = ROOT / "snapshot"
 ENV_PATH = REPO_ROOT / ".env"
 SFT_TRACES = PROJECT / "sft" / "sft_traces.jsonl"
 STOP_FILE = ROOT / "STOP"
-DETACH_STATE = ROOT / "last_detach.json"
 SNAPSHOT_NAME = "k8s-halo-base"
 
 DEFAULT_MODEL = "google/gemma-3-12b-it"
@@ -32,15 +37,18 @@ DIFFICULTY_ORDER = ("easy", "mid", "hard", "insane")
 
 
 def load_scenarios(catalog: str = "eval") -> tuple[list[str], dict[str, dict]]:
-    """Import fault catalog: eval (frozen 30), gym (teacher train set), or cascading."""
+    """Import frozen, aggregate eval, gym, or cascading fault catalogs."""
     if str(ROOT) not in sys.path:
         sys.path.insert(0, str(ROOT))
     from faults import SCENARIOS as _SCENARIOS
     from faults import difficulty_counts, scenario_ids
 
-    if catalog not in {"eval", "gym", "cascading"}:
+    if catalog not in {"frozen", "eval", "gym", "cascading"}:
         raise ValueError(f"unknown catalog: {catalog}")
-    ids = list(scenario_ids(catalog=catalog))
+    if catalog == "frozen":
+        ids = [sid for sid in scenario_ids(catalog="eval") if _SCENARIOS[sid].get("set") == "eval"]
+    else:
+        ids = list(scenario_ids(catalog=catalog))
     meta = {
         sid: {
             "difficulty": _SCENARIOS[sid]["difficulty"],
@@ -50,16 +58,28 @@ def load_scenarios(catalog: str = "eval") -> tuple[list[str], dict[str, dict]]:
         }
         for sid in ids
     }
-    counts = difficulty_counts(catalog=catalog)
-    if catalog == "eval":
-        if counts.get("easy") != 5 or counts.get("mid") != 10 or counts.get("hard") != 10 or counts.get("insane") != 5:
-            raise RuntimeError(f"eval distribution must be 5/10/10/5, got {counts}")
-        if len(ids) != 30:
-            raise RuntimeError(f"expected 30 eval scenarios, got {len(ids)}")
+    if catalog == "frozen":
+        counts = {d: sum(item["difficulty"] == d for item in meta.values()) for d in DIFFICULTY_ORDER}
+        if counts != {"easy": 5, "mid": 10, "hard": 10, "insane": 5} or len(ids) != 30:
+            raise RuntimeError(f"frozen eval distribution must be 5/10/10/5 (30), got {counts}")
+    elif catalog == "eval":
+        counts = difficulty_counts(catalog=catalog)
+        # Frozen 30 (5/10/10/5) + cascading 10 insane → 5/10/10/15 = 40.
+        if (
+            counts.get("easy") != 5
+            or counts.get("mid") != 10
+            or counts.get("hard") != 10
+            or counts.get("insane") != 15
+        ):
+            raise RuntimeError(f"eval distribution must be 5/10/10/15 (30+cascading), got {counts}")
+        if len(ids) != 40:
+            raise RuntimeError(f"expected 40 eval scenarios (30+cascading), got {len(ids)}")
     elif catalog == "cascading":
+        counts = difficulty_counts(catalog=catalog)
         if counts.get("insane") != 10 or len(ids) != 10:
             raise RuntimeError(f"cascading distribution must be 10 insane scenarios, got {counts} (total={len(ids)})")
     else:
+        counts = difficulty_counts(catalog=catalog)
         if counts.get("mid") != 200 or counts.get("hard") != 200:
             raise RuntimeError(f"gym distribution must be mid=200 hard=200, got {counts}")
         if len(ids) != 400:
@@ -124,7 +144,7 @@ def _confirm_override(key: str, current: str, *, secret: bool = False) -> str:
 
 def load_or_prompt_env(*, interactive: bool = True) -> dict[str, str]:
     """Load repo-root .env. With interactive=False (--yes), never prompt."""
-    from providers import merge_infra, read_dotenv, resolve_provider
+    from host.providers import merge_infra, read_dotenv, resolve_provider
 
     existing = read_dotenv(ENV_PATH)
     # Migrate an older Baseten key if present.
@@ -135,6 +155,9 @@ def load_or_prompt_env(*, interactive: bool = True) -> dict[str, str]:
 
     infra, missing_infra = merge_infra(existing, interactive=interactive)
     values: dict[str, str] = dict(infra)
+    values["HALO_VERIFIER_RECOVERY"] = os.environ.get(
+        "HALO_VERIFIER_RECOVERY", existing.get("HALO_VERIFIER_RECOVERY", "1")
+    )
 
     if not interactive:
         # Default model stack from openrouter/.env MODEL_* unless caller overlays a provider.
@@ -227,7 +250,7 @@ def choose_mode() -> str:
         "\n=== Run mode ===\n"
         "  1: Build/Rebuild Daytona Snapshot (k8s-halo-base)\n"
         "  2: Baseline eval — scenario suite "
-        "(5 easy / 10 mid / 10 hard / 5 insane, White Circle logging)\n"
+        "(40 = frozen 30 + cascading 10; White Circle logging)\n"
         "  3: Teacher traces — same suite "
         "(verified SFT JSONL + White Circle logging)\n"
     )
@@ -296,7 +319,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--tui",
         action="store_true",
-        help="Simple interactive control panel (smoke / pilot / status / fetch)",
+        help=(
+            "Interactive control panel: observe, Modal vLLM serve, "
+            "Daytona eval/fetch, teacher smoke/pilot"
+        ),
     )
     parser.add_argument(
         "--observe",
@@ -319,9 +345,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--catalog",
-        choices=("eval", "gym", "cascading", "auto"),
+        choices=("frozen", "eval", "gym", "cascading", "auto"),
         default="auto",
-        help="Fault set: eval=frozen 30, gym=400 teacher faults, cascading=10 hard cascades, auto=eval for mode 2 / gym for mode 3",
+        help="Fault set: frozen=30 holdout, eval=40 aggregate, gym=400 train, cascading=10 holdout, auto=eval for mode 2 / gym for mode 3",
     )
     parser.add_argument(
         "--parallel-sandboxes",
@@ -332,6 +358,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "(sandbox i never starts on the same first fault as sandbox j). "
             "Example: --mode 3 --catalog gym --parallel-sandboxes 100 --detach"
         ),
+    )
+    parser.add_argument(
+        "--limit",
+        type=int,
+        default=0,
+        metavar="N",
+        help="After difficulty filters, keep only the first N faults (smoke / partial runs)",
     )
     parser.add_argument(
         "--easy",
@@ -409,7 +442,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="With --fetch/--fetch-parallel/--status: delete sandbox(es) after reading",
     )
-    from providers import add_provider_args
+    from host.providers import add_provider_args
 
     add_provider_args(parser)
     return parser.parse_args(argv)
@@ -419,6 +452,30 @@ def resolve_catalog(args: argparse.Namespace, mode: str) -> str:
     if args.catalog == "auto":
         return "gym" if mode == "3" else "eval"
     return args.catalog
+
+
+def guard_teacher_catalog(mode: str, catalog: str) -> None:
+    """Keep frozen holdout scenarios out of teacher/SFT collection."""
+    if mode == "3" and catalog != "gym":
+        raise SystemExit(
+            f"teacher mode only accepts --catalog gym; {catalog!r} is an evaluation holdout"
+        )
+
+
+def guard_teacher_faults(mode: str, faults: list[str]) -> None:
+    """Reject direct helper calls that would teach from frozen evaluation cases."""
+    if mode != "3":
+        return
+    rejected = [
+        fault
+        for fault in faults
+        if SCENARIO_META.get(fault, {}).get("set") != "gym"
+    ]
+    if rejected:
+        raise SystemExit(
+            "teacher mode only accepts gym scenarios; refusing holdout cases: "
+            + ", ".join(rejected[:5])
+        )
 
 
 def apply_catalog(catalog: str) -> None:
@@ -558,7 +615,7 @@ def apply_extra300_split_defaults(args: argparse.Namespace) -> None:
 
 def build_full_split_jobs(dotenv: dict[str, str]) -> list[dict]:
     """OpenAI: hard[:20]; Mistral: all mid + hard[20:]."""
-    from providers import MISTRAL_DEEPSEEK_RPS, MISTRAL_RECOMMENDED_MAX_PARALLEL, resolve_provider
+    from host.providers import MISTRAL_DEEPSEEK_RPS, MISTRAL_RECOMMENDED_MAX_PARALLEL, resolve_provider
 
 
     hard = [f for f in FAULT_FAMILIES if SCENARIO_META[f]["difficulty"] == "hard"]
@@ -604,7 +661,7 @@ def build_extra300_split_jobs(
     Each sandbox gets EXTRA300_FAULTS_PER_SANDBOX contiguous distinct families
     (no repeats across sandboxes). Default 30 sandboxes → 15+15 → 10 faults each.
     """
-    from providers import MISTRAL_DEEPSEEK_RPS, resolve_provider
+    from host.providers import MISTRAL_DEEPSEEK_RPS, resolve_provider
 
     def in_extra(fid: str) -> bool:
         g = fault_g_index(fid)
@@ -740,6 +797,10 @@ def sandbox_env(values: dict[str, str], *, fault_family: str, mode: str) -> dict
         "KUBECONFIG": "/etc/rancher/k3s/k3s.yaml",
         "HALO_EPISODE_WALL_SECONDS": str(EPISODE_WALL_SECONDS),
         "HALO_MAX_STEPS": str(MAX_STEPS),
+        # Optional agent knobs (host .env overrides; agent has its own defaults).
+        "HALO_CHAT_KEEP_MESSAGES": values.get("HALO_CHAT_KEEP_MESSAGES", "16"),
+        "HALO_GREEN_GRACE_TURNS": values.get("HALO_GREEN_GRACE_TURNS", "5"),
+        "HALO_VERIFIER_RECOVERY": values.get("HALO_VERIFIER_RECOVERY", "1"),
     }
 
 
@@ -974,6 +1035,10 @@ def extract_json_object(text: str) -> dict:
 def append_sft_trace(payload: dict) -> None:
     if not payload.get("sft_candidate"):
         return
+    fault = str(payload.get("fault_family") or "")
+    gym_meta = _gym_scenario_meta()
+    if fault not in gym_meta or gym_meta[fault].get("set") != "gym":
+        raise ValueError(f"refusing to export non-gym episode {fault!r} to SFT")
     record = {
         "messages": payload.get("trajectory") or [],
         "fault_family": payload.get("fault_family"),
@@ -989,6 +1054,12 @@ def append_sft_trace(payload: dict) -> None:
     with SFT_TRACES.open("a", encoding="utf-8") as fh:
         fh.write(json.dumps(record, ensure_ascii=False) + "\n")
     print(f"Appended verified SFT trace to {SFT_TRACES}")
+
+
+@lru_cache(maxsize=1)
+def _gym_scenario_meta() -> dict[str, dict]:
+    """Cached train-only catalog used to guard both attached and detached exports."""
+    return load_scenarios("gym")[1]
 
 
 def _fault_package_files(faults: list[str] | None = None) -> list[Path]:
@@ -1073,6 +1144,36 @@ def _fault_package_files(faults: list[str] | None = None) -> list[Path]:
     return unique
 
 
+def _is_retryable_upload_error(exc: BaseException) -> bool:
+    current: BaseException | None = exc
+    while current is not None:
+        if isinstance(current, (NetworkError, RemoteProtocolError, TimeoutException)):
+            return True
+        if "server disconnected without sending a response" in str(current).lower():
+            return True
+        current = current.__cause__
+    return False
+
+
+def _upload_agent_archive(sandbox, local_path: str, remote_path: str) -> None:
+    attempts = 3
+    for attempt in range(1, attempts + 1):
+        try:
+            sandbox.fs.upload_file(local_path, remote_path, timeout=45)
+            return
+        except Exception as exc:
+            if attempt == attempts or not _is_retryable_upload_error(exc):
+                raise
+            delay = 2 ** attempt
+            print(
+                f"[daytona] Agent archive upload interrupted (attempt {attempt}/{attempts}). "
+                f"Retrying in {delay}s.",
+                file=sys.stderr,
+                flush=True,
+            )
+            time.sleep(delay)
+
+
 def sync_agent_scripts(sandbox, faults: list[str] | None = None) -> None:
     """Push latest host scripts + faults package into the sandbox (no full snapshot rebuild).
 
@@ -1082,6 +1183,7 @@ def sync_agent_scripts(sandbox, faults: list[str] | None = None) -> None:
     mapping = {
         SNAPSHOT_DIR / "fault_generator.py": "fault_generator.py",
         SNAPSHOT_DIR / "sandbox_agent.py": "sandbox_agent.py",
+        SNAPSHOT_DIR / "manifest_action.py": "manifest_action.py",
         SNAPSHOT_DIR / "suite_runner.py": "suite_runner.py",
         SNAPSHOT_DIR / "start_k8s.sh": "start_k8s.sh",
     }
@@ -1113,7 +1215,7 @@ def sync_agent_scripts(sandbox, faults: list[str] | None = None) -> None:
         tmp.write(payload)
         tmp_path = tmp.name
     try:
-        sandbox.fs.upload_file(tmp_path, remote_tar)
+        _upload_agent_archive(sandbox, tmp_path, remote_tar)
     finally:
         Path(tmp_path).unlink(missing_ok=True)
 
@@ -1134,6 +1236,8 @@ def sync_agent_scripts(sandbox, faults: list[str] | None = None) -> None:
 def run_one_fault_episode(sandbox, *, fault: str, agent_mode: str) -> dict:
     """Inject one scenario and run the agent once. Returns the episode payload."""
     scenario = SCENARIO_META[fault]
+    if agent_mode == "teacher" and scenario.get("set") != "gym":
+        raise SystemExit(f"teacher mode cannot collect holdout scenario {fault!r}")
     difficulty = scenario["difficulty"]
     # Never leak scenario id / summary hints into the agent prompt.
     reveal = "false"
@@ -1328,6 +1432,7 @@ def run_sandbox_suite(
     _, _, CreateSandboxFromSnapshotParams, Resources = import_daytona()
     agent_mode = "teacher" if mode == "3" else "baseline"
     suite_faults = list(faults) if faults is not None else list(FAULT_FAMILIES)
+    guard_teacher_faults(mode, suite_faults)
     if not suite_faults:
         raise SystemExit("no scenarios selected")
     # Seed env with first family; per-episode fault is passed on the CLI to the agent.
@@ -1498,94 +1603,117 @@ def run_detached_suite(
     *,
     mode: str,
     faults: list[str],
-) -> None:
-    """Start the suite inside Daytona and return immediately (laptop-safe)."""
+    write_legacy_state: bool = True,
+) -> dict:
+    """Start the suite and return its state; optionally keep legacy shared state."""
     _, _, CreateSandboxFromSnapshotParams, Resources = import_daytona()
     agent_mode = "teacher" if mode == "3" else "baseline"
     suite_faults = list(faults)
+    guard_teacher_faults(mode, suite_faults)
     if not suite_faults:
         raise SystemExit("no scenarios selected")
     env_vars = sandbox_env(values, fault_family=suite_faults[0], mode=mode)
     daytona = build_daytona_client(values)
-    params = CreateSandboxFromSnapshotParams(
-        snapshot=SNAPSHOT_NAME,
-        env_vars=env_vars,
-        **_optional_resources(CreateSandboxFromSnapshotParams, Resources),
-        **_detach_lifecycle_kwargs(CreateSandboxFromSnapshotParams),
-    )
-    print(
-        f"\nCreating DETACHED sandbox from {SNAPSHOT_NAME!r} "
-        f"(episodes={len(suite_faults)}, reveal=false) ..."
-    )
     try:
-        sandbox = daytona.v0.create(params, timeout=180)
-    except Exception as exc:  # noqa: BLE001
-        from parallel_runner import is_infra_credit_error
-
-        if is_infra_credit_error(exc):
-            raise SystemExit(
-                f"Daytona credits/quota exhausted — cannot create sandbox.\n{exc}"
-            ) from exc
-        raise
-    sid = _sandbox_id(sandbox)
-    print(f"Sandbox ready: id={sid}")
-    sync_agent_scripts(sandbox, faults=suite_faults)
-
-    print("Starting k3s (node only; suite_runner applies baseline per fault) ...")
-    try:
-        start_k8s_in_sandbox(sandbox)
-    except RuntimeError as exc:
-        raise SystemExit(str(exc)) from exc
-
-    faults_csv = ",".join(suite_faults)
-    start = (
-        "mkdir -p /tmp/halo_suite; "
-        "rm -f /tmp/halo_suite/suite.pid /tmp/halo_suite/status.json; "
-        f"nohup env PYTHONPATH=/opt/halo HALO_MAX_STEPS={MAX_STEPS} "
-        f"HALO_EPISODE_WALL_SECONDS={EPISODE_WALL_SECONDS} "
-        f"python3 /opt/halo/suite_runner.py --mode {agent_mode} "
-        f"--faults {json.dumps(faults_csv)} "
-        "> /tmp/halo_suite/nohup.out 2>&1 & "
-        "echo $! > /tmp/halo_suite/suite.pid; "
-        "echo HALO_SUITE_STARTED=$(cat /tmp/halo_suite/suite.pid)"
-    )
-    code, out, err = _exec_with_retry(sandbox, start, timeout=60, label="detach-start")
-    print(out)
-    if err:
-        print(err, file=sys.stderr)
-    if code != 0:
-        raise SystemExit(f"failed to start detached suite: exit {code}")
-
-    state = {
-        "sandbox_id": sid,
-        "mode": mode,
-        "agent_mode": agent_mode,
-        "faults": suite_faults,
-        "provider": values.get("PROVIDER", ""),
-        "model": values.get("MODEL_NAME", ""),
-        "base_url": values.get("API_BASE_URL", ""),
-        "reveal_fault": False,
-        "started_at": time.time(),
-        "auto_stop_interval": 0,
-        "note": "Suite runs inside Daytona; closing the laptop is OK.",
-    }
-    DETACH_STATE.write_text(json.dumps(state, indent=2), encoding="utf-8")
-    print(
-        "\nDetached suite is running in Daytona (survives laptop sleep/close).\n"
-        f"  state file: {DETACH_STATE}\n"
-        f"  sandbox id: {sid}\n"
-        "Check progress later:\n"
-        f"  python setup_and_run.py --status\n"
-        f"  python setup_and_run.py --fetch\n"
-        "No extra cloud account is required beyond Daytona + your API keys in .env.\n"
-        "Keep the Daytona sandbox billed/running until --fetch (auto-stop is disabled)."
-    )
-    close = getattr(daytona, "close", None)
-    if callable(close):
+        params = CreateSandboxFromSnapshotParams(
+            snapshot=SNAPSHOT_NAME,
+            env_vars=env_vars,
+            **_optional_resources(CreateSandboxFromSnapshotParams, Resources),
+            **_detach_lifecycle_kwargs(CreateSandboxFromSnapshotParams),
+        )
+        print(
+            f"\nCreating DETACHED sandbox from {SNAPSHOT_NAME!r} "
+            f"(episodes={len(suite_faults)}, reveal=false) ..."
+        )
         try:
-            close()
+            sandbox = daytona.v0.create(params, timeout=180)
         except Exception as exc:  # noqa: BLE001
-            print(f"daytona close warning: {exc}", file=sys.stderr)
+            from parallel_runner import is_infra_credit_error
+
+            if is_infra_credit_error(exc):
+                raise SystemExit(
+                    f"Daytona credits/quota exhausted — cannot create sandbox.\n{exc}"
+                ) from exc
+            raise
+        sid = _sandbox_id(sandbox)
+        print(f"Sandbox ready: id={sid}")
+        setup_phase = "agent archive upload and extraction"
+        try:
+            sync_agent_scripts(sandbox, faults=suite_faults)
+            setup_phase = "k3s startup"
+            print("Starting k3s (node only; suite_runner applies baseline per fault) ...")
+            start_k8s_in_sandbox(sandbox)
+        except (Exception, KeyboardInterrupt) as exc:
+            # The detached suite has not been started, so only this new sandbox can be rolled back.
+            try:
+                daytona.v0.delete(sandbox)
+                cleanup = "The incomplete sandbox was deleted."
+            except Exception as cleanup_exc:
+                cleanup = f"Could not delete the incomplete sandbox: {cleanup_exc}"
+            if isinstance(exc, KeyboardInterrupt):
+                print(f"Sandbox {sid}: {cleanup}", file=sys.stderr)
+                raise
+            raise SystemExit(f"Sandbox {sid} failed during {setup_phase}: {exc}. {cleanup}") from exc
+
+        faults_csv = ",".join(suite_faults)
+        start = (
+            "mkdir -p /tmp/halo_suite; "
+            "rm -f /tmp/halo_suite/suite.pid /tmp/halo_suite/status.json; "
+            f"nohup env PYTHONPATH=/opt/halo HALO_MAX_STEPS={MAX_STEPS} "
+            f"HALO_EPISODE_WALL_SECONDS={EPISODE_WALL_SECONDS} "
+            f"python3 /opt/halo/suite_runner.py --mode {agent_mode} "
+            f"--faults {json.dumps(faults_csv)} "
+            "> /tmp/halo_suite/nohup.out 2>&1 & "
+            "echo $! > /tmp/halo_suite/suite.pid; "
+            "echo HALO_SUITE_STARTED=$(cat /tmp/halo_suite/suite.pid)"
+        )
+        code, out, err = _exec_with_retry(sandbox, start, timeout=60, label="detach-start")
+        print(out)
+        if err:
+            print(err, file=sys.stderr)
+        if code != 0:
+            raise SystemExit(f"failed to start detached suite: exit {code}")
+
+        state = {
+            "sandbox_id": sid,
+            "mode": mode,
+            "agent_mode": agent_mode,
+            "faults": suite_faults,
+            "provider": values.get("PROVIDER", ""),
+            "model": values.get("MODEL_NAME", ""),
+            "verifier_recovery": env_vars.get("HALO_VERIFIER_RECOVERY", "1") != "0",
+            "base_url": values.get("API_BASE_URL", ""),
+            "reveal_fault": False,
+            "started_at": time.time(),
+            "auto_stop_interval": 0,
+            "note": "Suite runs inside Daytona; closing the laptop is OK.",
+        }
+        if write_legacy_state:
+            DETACH_STATE.write_text(json.dumps(state, indent=2), encoding="utf-8")
+        if write_legacy_state:
+            print(
+                "\nDetached suite is running in Daytona (survives laptop sleep/close).\n"
+                f"  state file: {DETACH_STATE}\n"
+                f"  sandbox id: {sid}\n"
+                "Check progress later:\n"
+                f"  python setup_and_run.py --status\n"
+                f"  python setup_and_run.py --fetch\n"
+                "No extra cloud account is required beyond Daytona + your API keys in .env.\n"
+                "Keep the Daytona sandbox billed/running until --fetch (auto-stop is disabled)."
+            )
+        else:
+            print(
+                "\nDetached suite is running in Daytona (survives laptop sleep/close).\n"
+                f"  sandbox id: {sid} (state returned to the caller)"
+            )
+        return state
+    finally:
+        close = getattr(daytona, "close", None)
+        if callable(close):
+            try:
+                close()
+            except Exception as exc:  # noqa: BLE001
+                print(f"daytona close warning: {exc}", file=sys.stderr)
 
 
 def detached_status(
@@ -1769,6 +1897,41 @@ def detached_fetch(
     return out_dir
 
 
+def backup_detached_artifacts(
+    values: dict[str, str],
+    *,
+    state_override: dict,
+    out_dir: Path,
+) -> dict[str, Any]:
+    """Back up completed episodes and the bounded active episode snapshot.
+
+    Invalid, absent, or stale downloads never replace a valid local artifact.
+    """
+    sid = str(state_override.get("sandbox_id") or "")
+    faults = [str(fault) for fault in state_override.get("faults") or []]
+    mode = str(state_override.get("mode") or "")
+    agent_mode = state_override.get("agent_mode") or ("teacher" if mode == "3" else "baseline")
+    if not sid or not faults:
+        return backup_counts(errors=1)
+
+    daytona = None
+    try:
+        daytona = build_daytona_client(values)
+        sandbox = _get_sandbox(daytona, sid)
+        return backup_worker_artifacts(
+            sandbox, faults=faults, agent_mode=agent_mode, out_dir=out_dir, execute=_exec
+        )
+    except Exception:  # noqa: BLE001 - status polling should survive connection failures
+        return backup_counts(errors=1)
+    finally:
+        close = getattr(daytona, "close", None)
+        if callable(close):
+            try:
+                close()
+            except Exception:
+                pass
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     print("Halo K8s Agent — Daytona + LLM providers + White Circle")
@@ -1852,6 +2015,7 @@ def main(argv: list[str] | None = None) -> int:
 
     mode = args.mode or choose_mode()
     catalog = resolve_catalog(args, mode)
+    guard_teacher_catalog(mode, catalog)
     if mode in {"2", "3"}:
         apply_catalog(catalog)
     faults = select_faults(args)
@@ -1859,6 +2023,10 @@ def main(argv: list[str] | None = None) -> int:
     if pilot_n:
         faults = faults[: int(pilot_n)]
         print(f"PILOT slice → {len(faults)} fault(s): {', '.join(faults)}")
+    limit_n = int(getattr(args, "limit", 0) or 0)
+    if limit_n > 0:
+        faults = faults[:limit_n]
+        print(f"LIMIT slice → {len(faults)} fault(s): {', '.join(faults)}")
 
     if mode == "1":
         if any((args.easy, args.mid, args.hard, args.insane, args.from_difficulty, args.only_difficulty)):
@@ -1866,7 +2034,7 @@ def main(argv: list[str] | None = None) -> int:
         build_snapshot()
         return 0
     if mode in {"2", "3"}:
-        from providers import (
+        from host.providers import (
             MISTRAL_RECOMMENDED_MAX_PARALLEL,
             apply_provider_to_values,
             build_provider_jobs,

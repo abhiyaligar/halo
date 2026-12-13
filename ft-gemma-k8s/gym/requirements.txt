@@ -2,3 +2,4 @@ daytona[v0-sdk]>=2,<3
 openai>=1.40.0
 python-dotenv>=1.0.0
 requests>=2.32.0
+modal>=1.7,<2
