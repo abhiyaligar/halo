@@ -23,8 +23,7 @@ The recorded base-to-LoRA gain was **19 verified repairs**, or **47.5 percentage
 
 ## Diagnostic reruns
 
-The [case-level report](../gym/parallel_reports/LORA_EVAL_2026-12-13.md) covers a separate
-40-case run and two follow-ups:
+The following diagnostic results cover a separate 40-case run and two follow-ups.
 
 | Run | Scope | Outcome |
 |---|---|---|
@@ -35,5 +34,4 @@ The [case-level report](../gym/parallel_reports/LORA_EVAL_2026-12-13.md) covers 
 Those diagnostic runs reached **31/40 distinct passes across three attempts**. The **25/40**
 result above comes from one complete run of the entire catalog.
 
-See the [Gym guide](../gym/README.md) for the run workflow and the
-[report index](../gym/parallel_reports/README.md) for saved summaries.
+See the [Gym guide](../gym/README.md) for the run workflow.

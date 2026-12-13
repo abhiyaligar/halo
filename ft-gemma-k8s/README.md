@@ -34,10 +34,13 @@ covers credentials, observation, and artifact fetch.
 | Document | Covers |
 |---|---|
 | [Evaluation results](docs/EVALUATION.md) | Base, LoRA SFT, full-run scores, and diagnostic reruns |
+| [Base evaluation](base/README.md) | Baseline case IDs and evidence files |
+| [Frozen evaluation set](docs/FROZEN.md) | Evaluation and training catalog boundaries |
 | [Gym guide](gym/README.md) | Dashboard, scoring, saved runs, and file-by-file layout |
 | [Daytona CLI reference](gym/CLI_REFERENCE.md) | Provider routing, detached commands, and advanced recipes |
+| [Snapshot scripts](gym/snapshot/README.md) | Daytona image and worker runtime |
 | [Training and serving](docs/TRAINING.md) | Teacher collection, Modal SFT, and the pinned adapter |
-| [Documentation index](docs/README.md) | Snapshot, data, reports, holdouts, and project notes |
+| [SFT dataset card](sft/README.md) | Teacher trajectory format and dataset scope |
 
 The dashboard and evaluation code live in `gym/`. The Modal training recipe, serving entry
 point, and teacher data live in `sft/`. See the [file-by-file layout](gym/README.md#layout).

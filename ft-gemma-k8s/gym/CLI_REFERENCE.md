@@ -51,7 +51,6 @@ Optional CLI overrides (`--api-key`, `--base-url`, `--model`) apply only for a *
 | `gym/detached_parallel/FETCH_SUMMARY.json` | Bulk fetch ok/fail counts |
 | `gym/detached_parallel/STATUS_SUMMARY.json` | Bulk status snapshot |
 | `gym/last_smoke.json` | Dual-provider smoke result |
-| `gym/parallel_reports/smoke_openai_mistral.json` | Smoke report copy |
 | `gym/last_run_teacher_<fault>.json` | Per-episode mirror after fetch |
 | `gym/last_suite_teacher.json` | Suite pass/fail summary (not full trajectories) |
 | Inside sandbox: `/tmp/halo_suite/episode_*.json` | Live until you fetch |
@@ -178,20 +177,22 @@ Same provider / route flags as `setup_and_run.py`.
 
 | Flag | Meaning |
 |------|---------|
-| `--catalog eval\|gym` | Fault set |
+| `--catalog frozen\|eval\|gym\|cascading` | Standard holdouts, all 40 holdouts, teacher scenarios, or the cascading subset |
 | `--sandboxes N` | Parallel sandbox count (default 10) |
 | `--mode inject-validate` | baseline → inject → assert broken (**no LLM**) |
 | `--mode suite-detach` | Detached baseline/teacher per shard |
 | `--mode smoke` | 2 sandboxes: OpenAI + Mistral; baseline Ready + HTTP 200 |
 | `--mode status` | Bulk status of all parallel detached sandboxes |
 | `--mode fetch` | Bulk download + optional SFT merge |
+| `--mode report` | Summarize saved results from the selected run and optionally compare with a baseline |
 | `--suite-mode 2\|3` | For suite-detach: baseline or teacher |
 | `--max-faults N` | Cap faults for a faster partial run (0 = all) |
 | `--keep-sandboxes` | Keep sandboxes after inject-validate |
-| `--delete-sandboxes` | Delete after `--mode fetch` or `--mode smoke` |
+| `--delete-sandboxes` | Delete after smoke, or after fetching a run selected with `--state-file` |
 | `--fetch-workers N` | Parallel probe/download workers (default 8; also used by status) |
 | `--no-merge-sft` | Fetch episodes but do not append `sft/sft_traces.jsonl` |
-| `--state-file PATH` | Optional path to detach state JSON (default auto-detect) |
+| `--state-file PATH` | Run state output for launch, or input for status, fetch, and report. Required for report and for fetch with deletion. |
+| `--baseline-state-file PATH` | Optional baseline run state for `--mode report` |
 | `--mid` / `--hard` | Difficulty filter |
 
 ### Examples
@@ -212,9 +213,10 @@ python parallel_runner.py --catalog gym --sandboxes 100 --mode suite-detach \
 python parallel_runner.py --catalog gym --sandboxes 10 --mode suite-detach \
   --suite-mode 3 --yes --route openai:1-60 --route mistral:61-100
 
-# Bulk status / fetch
-python parallel_runner.py --mode status --yes --fetch-workers 16
-python parallel_runner.py --mode fetch --yes --delete-sandboxes --fetch-workers 16
+# Status, fetch, and report for a selected run
+python parallel_runner.py --mode status --state-file path/to/run/state.json --yes --fetch-workers 16
+python parallel_runner.py --mode fetch --state-file path/to/run/state.json --yes --delete-sandboxes --fetch-workers 16
+python parallel_runner.py --mode report --state-file path/to/run/state.json --baseline-state-file path/to/base/state.json
 ```
 
 Inject-validate / smoke reports: `parallel_reports/`. Detach state: `last_parallel_detach.json` / `last_provider_routes.json`.
@@ -302,7 +304,6 @@ Outputs:
 | Path | What |
 |------|------|
 | `last_smoke.json` | Pass/fail + sandbox ids + models |
-| `parallel_reports/smoke_openai_mistral.json` | Same report under reports/ |
 | `last_parallel_detach.json` | Written when sandboxes are **kept** (for `--status-parallel`) |
 
 ---

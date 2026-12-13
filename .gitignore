@@ -158,6 +158,10 @@ ft-gemma-k8s/gym/**/*.log
 # Inject-validate reports + local commit notes (do not commit)
 ft-gemma-k8s/gym/parallel_reports/inject_validate_*.json
 ft-gemma-k8s/gym/parallel_reports/inject_validate_*.md
+ft-gemma-k8s/gym/parallel_reports/
+ft-gemma-k8s/gym/whitecircle_policies.json
+ft-gemma-k8s/gym/faults/gym/CANDIDATES.md
+ft-gemma-k8s/gym/faults/gym/CANDIDATES.jsonl
 ft-gemma-k8s/docs/COMMIT_CHECKLIST.md
 ft-gemma-k8s/docs/PHASES.md
 # One-shot fault rewrite / inject helpers (local only)

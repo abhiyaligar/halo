@@ -45,7 +45,7 @@ Set `HALO_VERIFIER_RECOVERY=0` in the dashboard's launching shell or the reposit
 The dashboard stores selected runs under `gym/detached_parallel/tui/`. Each run has a
 `state.json` manifest and a sibling `state-artifacts/` directory for worker results.
 The observation screen backs up completed episodes and a bounded snapshot of active progress.
-The [report index](parallel_reports/README.md) links the saved Markdown summaries.
+Parallel runs write local reports to the Git-ignored `parallel_reports/` directory.
 
 Teacher mode exports verified Gym trajectories for SFT. See [training and serving](../docs/TRAINING.md)
 for the Modal workflow.
@@ -104,10 +104,8 @@ ft-gemma-k8s/
       test_eval_runs.py           Result aggregation and comparisons
       test_sandbox_agent.py       Agent parsing, loop guards, recovery, and verification
       test_manifest_action.py     Manifest validation
-    tools/
-      _retry_context400.py        Historical rerun utility
     detached_parallel/            Saved runs and fetched artifacts
-    parallel_reports/             Markdown evaluation and validation reports
+    parallel_reports/             Generated local reports (Git-ignored)
   sft/
     README.md                     Dataset description
     train_modal.py                Modal training entry point
@@ -117,7 +115,6 @@ ft-gemma-k8s/
     sft_traces_gemma.jsonl         Gemma-formatted local export
     serving/
       vllm_gateway.py             Bearer authentication and endpoint allowlist
-      _smoke_serve_url.py          Standalone endpoint probe
 ```
 
 The dashboard launches the parallel runner on the host. Each worker runs the suite runner and
