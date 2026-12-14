@@ -113,7 +113,7 @@ finetune:
   generated_with: ["OpenAI: gpt-6.2-sol", "Mistral: deepseek-v4-1-flash-1017"]
   eval_command: 'bash ft-gemma-k8s/gym/reproduce.sh "${EVAL_MODEL:?set the served model ID}" "${EVAL_SEED:?set the evaluation seed}"'
   eval_data: "ft-gemma-k8s/gym/faults"
-  post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
+  post: "https://x.com/abhijyaligar/status/2132347059839856861"
                         # about what you fine-tuned with Halo, with a link to your writeup
 
 # ------------------------------------------------------------------------------------------------------------
