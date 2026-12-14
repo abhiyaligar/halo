@@ -3,11 +3,16 @@
 <!-- One page at most. This file says in words what submission.yaml says in fields, so keep the two in step:
 update this file in the same commit as the manifest, and state no number here that the manifest does not hold. -->
 
-## Track
+## Competition tracks
 
-- Track: ft-gemma
+| Entry | Track ID | Category |
+| --- | --- | --- |
+| Best Gemma post-training | `ft-gemma` | Main track |
+| Best use of Modal | `modal` | Partner best-use |
+| Best use of OpenRouter | `openrouter` | Partner best-use |
+| Best use of White Circle | `white-circle` | Partner best-use |
+
 - Model: google/gemma-3-12b-it
-- Best-use tracks: openrouter, white-circle, modal
 - Team lead: @abhiyaligar
 - Public submission branch: `work`
 
