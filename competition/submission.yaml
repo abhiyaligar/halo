@@ -160,11 +160,13 @@ writeup: ""         # address of your writeup on your HuggingFace Space or on Lo
 artifacts: ["ft-gemma-k8s/docs/eval-results.csv", "ft-gemma-k8s/docs/EVALUATION.md"]
 agents: [{name: "Codex", model: "GPT-6"}]
 notes: "Matched results use the pinned LoRA revision. The local training export has 395 verified Gym trajectories and no evaluation scenario IDs. Modal app ap-SsaFnvAaGBuWlgCwaMRr0M recorded one successful full H200 training call and the pinned epoch-2 Hub commit landed just before the app stopped. The command reproduces the training and export options; original shell-only flags were unavailable. The local evaluator requires a disposable k3s cluster and a loopback vLLM server provisioned with the selected weights."
-limitations: "Scores measure synthetic Kubernetes recovery on the frozen suite. A Linux GPU host with Docker and a staged Gemma base snapshot can start the runtime with the launcher. Inside the public Halo image, evaluation requires a disposable k3s cluster and loopback vLLM provisioned with the selected weights."
+limitations: "Scores measure synthetic Kubernetes recovery on the frozen suite. The launcher can fetch pinned public model snapshots and start k3s and vLLM on a Linux GPU host with NVIDIA Docker. Inside the public Halo image, evaluation requires a disposable k3s cluster and loopback vLLM serving the selected weights."
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.
 extra:
   model: "google/gemma-3-12b-it"
+  base_revision: "96b6f1eccf38110c56df3a15bffe176da04bfd80"
+  base_mirror_revision: "501c7d1faaa742f09f47640a5b2ce5e033eb79e1"
   adapter_revision: "78546e36181eef4f97c4497ccb7ff23b6090c150"
   dataset_revision: "f5fa8e57e6484041a7c5d539e00548971131cb24"

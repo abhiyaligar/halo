@@ -23,6 +23,8 @@ LoRA produced 25 additional verified repairs, a gain of 20.8 percentage points. 
 
 The submission manifest records the Modal training and export command in `finetune.command`. The judge-facing `finetune.eval_command` scores one model and seed across all 40 frozen cases. It runs in the public Halo image with a fresh disposable k3s cluster and a loopback vLLM server serving the selected model weights. [Submission manifest](https://github.com/abhiyaligar/halo/blob/work/competition/submission.yaml) · [Evaluation guide](https://github.com/abhiyaligar/halo/blob/work/ft-gemma-k8s/docs/EVALUATION.md) · [Per-case results](https://github.com/abhiyaligar/halo/blob/work/ft-gemma-k8s/docs/eval-results.csv)
 
+The GPU-host launcher can fetch the same Gemma base files from a pinned public Unsloth snapshot under the Gemma terms. [Public snapshot](https://huggingface.co/unsloth/gemma-3-12b-it/tree/501c7d1faaa742f09f47640a5b2ce5e033eb79e1)
+
 ## Platforms used
 
 | Platform | How we used it |

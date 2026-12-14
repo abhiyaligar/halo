@@ -29,7 +29,7 @@ One Base case at seed 44 was retried after a startup failure and counted once. [
 
 ## How to reproduce
 
-The manifest records the Modal training and Hub export command in `finetune.command`. The evaluator launcher scores one model and seed. It starts the runtime on a Docker GPU host with staged Gemma weights, or uses a fresh k3s cluster and loopback vLLM already provisioned for the public Halo image. [Evaluation guide](../ft-gemma-k8s/docs/EVALUATION.md)
+The manifest records the Modal training and Hub export command in `finetune.command`. The evaluator launcher scores one model and seed. It starts the runtime on a Docker GPU host using public model snapshots, or uses a fresh k3s cluster and loopback vLLM already provisioned for the public Halo image. [Evaluation guide](../ft-gemma-k8s/docs/EVALUATION.md)
 
 ## What it builds on
 

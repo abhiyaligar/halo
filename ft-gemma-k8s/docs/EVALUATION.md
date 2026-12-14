@@ -37,13 +37,16 @@ result. The scorer needs no credentials and disables White Circle logging.
 ### Start the runtime on a Linux GPU host
 
 Run the same launcher on a dedicated single-GPU Linux host with NVIDIA Docker
-support. Set `HALO_GEMMA_BASE_DIR` to the exact Gemma 3 12B IT snapshot directory
-provisioned under Google's licensing terms. Leave `KUBECONFIG` unset for the
-launcher to create a disposable cluster. It starts k3s and vLLM in their own
-network namespace, downloads the pinned public LoRA adapter for `k8s-sre`, runs
-the stock Halo scorer, and removes its containers on exit. Reports are in the
-printed directory under `artifacts/results/`. The launcher does not authenticate
-to Hugging Face or install packages.
+support and space for the images and weights. Leave `KUBECONFIG` unset. The
+launcher fetches a pinned public snapshot whose weights, tokenizer, and model
+metadata match the official Gemma revision, plus the pinned LoRA adapter for
+`k8s-sre`. Set `HALO_GEMMA_BASE_DIR` to reuse an exact local snapshot. Gemma's
+terms apply to both sources. [Official revision](https://huggingface.co/google/gemma-3-12b-it/tree/96b6f1eccf38110c56df3a15bffe176da04bfd80) · [Public snapshot](https://huggingface.co/unsloth/gemma-3-12b-it/tree/501c7d1faaa742f09f47640a5b2ce5e033eb79e1) · [Gemma terms](https://gemma.ai/resources/terms/)
+
+The launcher starts k3s and vLLM in their own network namespace, runs the stock
+Halo scorer, and removes its containers and temporary downloads on exit. Reports
+are in the printed directory under `artifacts/results/`. The launcher does not
+authenticate to Hugging Face or install packages.
 
 ## Three-seed comparison on Modal and Daytona
 
