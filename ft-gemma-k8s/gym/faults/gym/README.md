@@ -1,7 +1,7 @@
 # Train gym faults
 
-100 inject modules: `mid_g01_*`…`mid_g50_*`, `hard_g01_*`…`hard_g50_*`.
+The training catalog contains 400 fault modules: 200 mid and 200 hard.
 
-See [`SHORTLIST.md`](./SHORTLIST.md) for ids and host-only summaries. Those summaries are **never** shown to the agent (suites always run with `reveal_fault=false`).
+Each module defines its scenario ID and a host-only summary. The suite runs with `reveal_fault=false`. See [`SHORTLIST.md`](./SHORTLIST.md) for the original shortlist.
 
-Frozen eval stays in `../eval/`.
+The frozen evaluation catalog lives in [`../eval/`](../eval/) and [`../cascading/`](../cascading/).

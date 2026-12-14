@@ -11,7 +11,7 @@ import tempfile
 import types
 import unittest
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 
 SNAPSHOT_DIR = Path(__file__).resolve().parents[1] / "snapshot"
@@ -84,6 +84,48 @@ class SnapshotAgentTest(unittest.TestCase):
                 self.assertNotIn("presence_penalty", create.call_args.kwargs)
                 self.assertEqual(create.call_args.kwargs.get("stop"), ["<end_of_turn>"] if expected else None)
                 self.assertEqual(create.call_args.kwargs["temperature"], 0.2)
+
+    def test_local_vllm_uses_the_same_seed_and_decoding_for_base_and_adapter(self):
+        client = Mock()
+        create = client.chat.completions.create
+        create.return_value.choices = [
+            types.SimpleNamespace(message=types.SimpleNamespace(content="reply"), finish_reason="stop")
+        ]
+        with patch.dict(os.environ, {"PROVIDER": "local-vllm", "HALO_EVAL_SEED": "43"}, clear=True):
+            for model in ("google/gemma-3-12b-it", "k8s-sre"):
+                self.agent.chat_completion(client, model, [{"role": "user", "content": "check"}])
+        base, adapter = (dict(call.kwargs) for call in create.call_args_list)
+        self.assertEqual(base.pop("model"), "google/gemma-3-12b-it")
+        self.assertEqual(adapter.pop("model"), "k8s-sre")
+        self.assertEqual(base, adapter)
+        self.assertEqual(base["seed"], 43)
+        self.assertEqual(base["stop"], ["<end_of_turn>"])
+
+    def test_disabled_whitecircle_logging_makes_no_request(self):
+        client = self.agent.WhiteCircleClient("", "", enabled=False)
+        with patch.object(self.agent.request, "urlopen") as send:
+            self.assertFalse(client.begin_episode()["logged"])
+        send.assert_not_called()
+
+    def test_suite_restores_node_scheduling_before_baseline(self):
+        injected = Mock()
+        generator = Mock(SCENARIOS={"case": {"inject": injected}})
+        generator.deployment_uid.return_value = "baseline-uid"
+        generator.kubectl.return_value.stdout = json.dumps({"items": [
+            {"metadata": {"name": "drained-node"}, "spec": {"unschedulable": True}},
+            {"metadata": {"name": "ready-node"}, "spec": {}},
+        ]})
+        with (
+            patch.object(self.suite_runner, "fg", generator),
+            patch("faults.utils.baseline.assert_inject_broken"),
+        ):
+            self.assertEqual(self.suite_runner._run_fault_local("case"), "baseline-uid")
+        self.assertEqual(generator.method_calls[:3], [
+            call.kubectl("get", "nodes", "-o", "json"),
+            call.kubectl("uncordon", "drained-node"),
+            call.reset_namespace(),
+        ])
+        injected.assert_called_once()
 
     def _episode_with_replies(
         self, replies, *, tool_results=None, workload_healthy=True, pod_ready=None,

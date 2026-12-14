@@ -5,16 +5,19 @@ adapter through vLLM, and Daytona runs isolated k3s environments that verify eac
 
 ## Base and LoRA SFT results
 
-Each score covers all 40 cases in the frozen evaluation set.
+Each model was scored on all 40 frozen cases at seeds 42, 43, and 44. Each seed
+pair used the same Modal B200 endpoint and verifier.
 
 | Run | Score |
 |---|---:|
-| Base Gemma 3 12B IT | **6/40 (15%)** |
-| LoRA SFT | **25/40 (62.5%)** |
+| Base Gemma 3 12B IT | **43/120 (35.8%)** |
+| LoRA SFT | **68/120 (56.7%)** |
 
-The LoRA SFT run recorded **19 more verified repairs**, an increase of **47.5 percentage points**
-over the base run. See the [evaluation record](docs/EVALUATION.md) for the conditions, run IDs,
-and targeted rerun history.
+LoRA produced **25 more verified repairs**, a gain of **20.8 percentage points**.
+See the [evaluation record](docs/EVALUATION.md) for per-seed outcomes and run conditions.
+
+The [local evaluator](docs/EVALUATION.md#run-the-evaluator-in-the-public-halo-image) scores one
+model and seed from the public Halo image with local k3s and vLLM.
 
 ## Start the dashboard
 

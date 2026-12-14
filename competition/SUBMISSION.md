@@ -7,36 +7,50 @@ update this file in the same commit as the manifest, and state no number here th
 
 - Track: ft-gemma
 - Model: google/gemma-3-12b-it
-- Category (optimization tracks): <!-- data-processing | tokenization | sft-step-time | async-rl | weight-sync | other -->
-- Reference row (optimization tracks): <!-- the row ID, the same value as extra.reference_row in submission.yaml -->
 - Best-use tracks: openrouter, white-circle, modal
 - Team lead: @abhiyaligar
-- Branch of the public fork that holds the final code: work
+- Public submission branch: `work`
 
 ## What changed and why
 
-<!-- Three to six sentences: what you changed, where in Halo, and why it is better. -->
+We used Halo LoRA SFT to teach Gemma to diagnose and repair synthetic Kubernetes incidents using `kubectl`. A pass requires a `FIXED` claim and independent verification of the original Deployment UID, a Ready Pod, and HTTP 200 through the workload Service.
 
 ## Result
 
-- Baseline (no LoRA): **6 / 30** on frozen eval (`catalog=eval`), OpenRouter `google/gemma-3-12b-it`, Daytona ×20, `reveal_fault=false` (2026-12-12). Cascading stress same wave: **0 / 10** (not the headline).
-- With LoRA: *pending* (`result.value`).
+**43/120 Base vs. 68/120 LoRA** across three matched runs on the frozen evaluation catalog. Each pair used one B200 endpoint and eight Daytona workers per wave.
+
+| Evaluation seed | Base | LoRA |
+| --- | ---: | ---: |
+| 42 | 15/40 | 21/40 |
+| 43 | 15/40 | 24/40 |
+| 44 | 13/40 | 23/40 |
+
+One Base case at seed 44 was retried after a startup failure and counted once. [Per-case results](../ft-gemma-k8s/docs/eval-results.csv)
 
 ## How to reproduce
 
-```bash
-# the one command from run.command in submission.yaml
-```
-
-<!-- GPUs it needs, the GPU type you measured on, and how many minutes it takes. -->
+The manifest records the Modal training and Hub export command in `finetune.command`. The evaluator launcher scores one model and seed. It starts the runtime on a Docker GPU host with staged Gemma weights, or uses a fresh k3s cluster and loopback vLLM already provisioned for the public Halo image. [Evaluation guide](../ft-gemma-k8s/docs/EVALUATION.md)
 
 ## What it builds on
 
-<!-- Anyone else's published work you reused, with links, or "nothing". The same entries as builds_on. -->
+Google Gemma 3 12B IT is the base model. Halo SFT trains the adapter on verified Gym repair trajectories. [Training dataset](https://huggingface.co/datasets/abhiyaligar/halo-ft-gemma-k8s-sre-sft) · [LoRA adapter](https://huggingface.co/abhiyaligar/gemma-3-12b-k8s-sre-lora)
+
+## Platforms used
+
+| Platform | How we used it |
+| --- | --- |
+| Modal | Ran Halo LoRA SFT on H200 and hosted vLLM on B200 for the matched evaluation. |
+| Daytona | Ran parallel k3s sandboxes for teacher trajectory collection and evaluation. |
+| OpenRouter | Served Base Gemma for the initial Kubernetes evaluation. |
+| OpenAI | Served `gpt-6.2-sol` as a teacher for collecting Gym repair trajectories. |
+| Mistral | Served `deepseek-v4-1-flash-1017` as a teacher for collecting Gym repair trajectories. |
+| White Circle | Logged messages, reasoning, tool calls, and outcomes during data collection and cloud evaluation. Policies flagged destructive `kubectl` commands for review. |
+| Hugging Face | Hosts the public LoRA adapter and SFT dataset. |
+| NVIDIA Brev | Provided an H100 for evaluator verification. |
 
 ## Limits
 
-<!-- Where it does not help, what it costs, what you did not test. -->
+The score measures synthetic Kubernetes recovery. Production incident coverage and general regressions remain unmeasured.
 
 ## Acknowledgment
 

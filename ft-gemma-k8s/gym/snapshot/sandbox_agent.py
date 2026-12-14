@@ -248,11 +248,13 @@ class WhiteCircleClient:
         difficulty: str = "",
         mode: str = "",
         model: str = "",
+        enabled: bool = True,
     ) -> None:
-        if not api_key:
+        if enabled and not api_key:
             raise RuntimeError("WHITECIRCLE_API_KEY is required")
-        if not environment_id:
+        if enabled and not environment_id:
             raise RuntimeError("WHITECIRCLE_ENVIRONMENT_ID is required for event logging")
+        self.enabled = enabled
         self.api_key = api_key
         self.environment_id = environment_id
         self.base_url = f"https://{region}.whitecircle.com"
@@ -306,6 +308,9 @@ class WhiteCircleClient:
     ) -> dict[str, Any]:
         self._event_n += 1
         eid = event_id or f"e{self._event_n}"
+        if not self.enabled:
+            self._last_event_id = eid
+            return {"ok": True, "event_id": eid, "flagged": None, "logged": False}
         if root:
             parent = None
         elif parent_event_id is not None:
@@ -1288,6 +1293,8 @@ def chat_completion(
         "model": model,
         "messages": truncate_chat_messages(messages, memory=memory),
     }
+    if seed := os.environ.get("HALO_EVAL_SEED"):
+        kwargs["seed"] = int(seed)
     if use_openai_native:
         # gpt-5/gpt-6.x: no custom temperature; use max_completion_tokens + 30m cache.
         kwargs["max_completion_tokens"] = 1024
@@ -1296,10 +1303,10 @@ def chat_completion(
         kwargs["temperature"] = 0.2
         kwargs["max_tokens"] = 128 if finalizing else 1024
         hostname = urlsplit(base).hostname or ""
-        is_modal_vllm = hostname.endswith((".modal.run", ".modal.direct"))
-        if is_modal_vllm:
+        is_vllm = provider == "local-vllm" or hostname.endswith((".modal.run", ".modal.direct"))
+        if is_vllm:
             kwargs.setdefault("extra_body", {})["repetition_penalty"] = 1.12
-        if is_modal_vllm or model.lower().startswith("google/gemma-3-"):
+        if is_vllm or model.lower().startswith("google/gemma-3-"):
             stops = kwargs.get("stop") or []
             if isinstance(stops, str):
                 stops = [stops]
@@ -1491,14 +1498,16 @@ def run_episode(
     )
     wall_deadline = time.time() + max(60, wall_seconds)
     agent_mode = (mode or "baseline").strip() or "baseline"
+    log_events = os.environ.get("HALO_DISABLE_WHITECIRCLE_LOGGING") != "1"
     wc = WhiteCircleClient(
-        api_key=env_required("WHITECIRCLE_API_KEY"),
-        environment_id=env_required("WHITECIRCLE_ENVIRONMENT_ID"),
+        api_key=env_required("WHITECIRCLE_API_KEY") if log_events else "",
+        environment_id=env_required("WHITECIRCLE_ENVIRONMENT_ID") if log_events else "",
         region=region,
         fault_family=fault_family,
         difficulty=difficulty,
         mode=agent_mode,
         model=model,
+        enabled=log_events,
     )
     print(f"HALO_WC_EPISODE={wc.session_id}", flush=True)
     client = build_client()

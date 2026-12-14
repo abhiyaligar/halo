@@ -5,7 +5,70 @@ live Kubernetes workload without a fault ID or diagnosis. A case passes only aft
 claims `FIXED` and the independent verifier confirms the original Deployment UID, a Ready Pod,
 and HTTP 200 at the workload's NodePort.
 
-## Base and LoRA SFT runs
+## Run the evaluator in the public Halo image
+
+From a clean checkout, the manifest runs one Bash command per model and seed.
+
+```bash
+bash ft-gemma-k8s/gym/reproduce.sh google/gemma-3-12b-it 42
+```
+
+Pass `k8s-sre` to score the adapter. Append `--preflight` to check the runtime
+and request one short completion. Each invocation creates a new output directory
+under `${TMPDIR:-/tmp}` and prints its path.
+
+Inside the public Halo image, set `KUBECONFIG` to use the provisioned runtime.
+The scorer needs the following from inside the image.
+
+- A vLLM server reachable at `http://127.0.0.1:8000/v1` and serving the selected
+  model ID. Stage the Gemma base weights and, for adapter runs, the pinned LoRA
+  weights during provisioning. [Gemma base](https://huggingface.co/google/gemma-3-12b-it) · [Pinned LoRA adapter](https://huggingface.co/abhiyaligar/gemma-3-12b-k8s-sre-lora/tree/78546e36181eef4f97c4497ccb7ff23b6090c150)
+- A writable kubeconfig for a fresh k3s cluster whose API is on loopback. Mount
+  the kubeconfig directory and ensure the cluster has no `prod-app` namespace.
+  The suite resets that namespace between cases.
+- `python` with the OpenAI client and `kubectl` and `curl` on `PATH`.
+
+To score the adapter, pass its served model ID, such as `k8s-sre`. Use a fresh
+cluster for each model and seed. The evaluator runs all 40 cases sequentially,
+writes per-case traces and `report.json`, and exits
+successfully when every case has a verifier result. A failed repair is a valid
+result. The scorer needs no credentials and disables White Circle logging.
+
+### Start the runtime on a Linux GPU host
+
+Run the same launcher on a dedicated single-GPU Linux host with NVIDIA Docker
+support. Set `HALO_GEMMA_BASE_DIR` to the exact Gemma 3 12B IT snapshot directory
+provisioned under Google's licensing terms. Leave `KUBECONFIG` unset for the
+launcher to create a disposable cluster. It starts k3s and vLLM in their own
+network namespace, downloads the pinned public LoRA adapter for `k8s-sre`, runs
+the stock Halo scorer, and removes its containers on exit. Reports are in the
+printed directory under `artifacts/results/`. The launcher does not authenticate
+to Hugging Face or install packages.
+
+## Three-seed comparison on Modal and Daytona
+
+`gym/compare_modal_eval.py` takes the URL of one authenticated Modal deployment
+serving both Gemma and its adapter. It runs the full catalog for each model at
+seeds 42, 43, and 44, with eight Daytona workers per wave. The host polls every
+15 seconds, saves the worker artifacts, and writes the matched scores and the
+aggregate to `comparison.json` in the selected output directory. The launch
+requires the existing Daytona, White Circle, and Modal credentials.
+
+| Evaluation seed | Base Gemma 3 12B IT | Gemma 3 12B IT + LoRA |
+| --- | ---: | ---: |
+| 42 | 15/40 | 21/40 |
+| 43 | 15/40 | 24/40 |
+| 44 | 13/40 | 23/40 |
+| Total | **43/120 (35.8%)** | **68/120 (56.7%)** |
+
+LoRA repaired 25 additional cases, a gain of 20.8 percentage points. Each
+pair shared a B200 vLLM endpoint and used eight Daytona workers for a full
+wave. The [per-case evidence](eval-results.csv) records 240 outcomes. The initial
+seed 42 attempt had seven pre-injection startup failures and was rerun after
+correcting worker reset. The seed 44 Base case that failed to start was rerun
+on a fresh worker and counted once.
+
+## Earlier Base and LoRA SFT runs
 
 | Run | Full frozen set | Setup |
 |---|---:|---|

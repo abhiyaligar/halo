@@ -22,7 +22,7 @@ from typing import Any
 import fault_generator as fg
 import sandbox_agent as agent
 
-SUITE_DIR = Path("/tmp/halo_suite")
+SUITE_DIR = Path(os.environ.get("HALO_SUITE_DIR", "/tmp/halo_suite"))
 PROGRESS_PATH = SUITE_DIR / "progress.jsonl"
 REPORT_PATH = SUITE_DIR / "report.json"
 STATUS_PATH = SUITE_DIR / "status.json"
@@ -79,6 +79,11 @@ def _run_fault_local(fault: str) -> str:
     Hard-checks that the inject actually breaks pod health and HTTP hosting
     before the agent is allowed to start.
     """
+    # Namespace deletion cannot undo a cordon left by a previous episode.
+    nodes = json.loads(fg.kubectl("get", "nodes", "-o", "json").stdout)["items"]
+    for node in nodes:
+        if node.get("spec", {}).get("unschedulable"):
+            fg.kubectl("uncordon", node["metadata"]["name"])
     fg.reset_namespace()
     fg.apply_yaml(fg.baseline_manifest())
     fg.wait_for_ready(timeout_s=180)
@@ -225,6 +230,8 @@ def run_suite(*, faults: list[str], agent_mode: str) -> dict[str, Any]:
 
     stopped_credits = False
     skipped: list[str] = []
+    kubeconfig = Path(config_path) if (config_path := os.environ.get("KUBECONFIG")) else None
+    original_config = kubeconfig.read_bytes() if kubeconfig is not None else None
 
     for idx, fault in enumerate(faults, start=1):
         ACTIVE_EPISODE_PATH.unlink(missing_ok=True)
@@ -265,6 +272,11 @@ def run_suite(*, faults: list[str], agent_mode: str) -> dict[str, Any]:
             "reveal_fault": False,
         }
         try:
+            # Restore the worker's original API endpoint after any agent config edits.
+            if kubeconfig is not None and original_config is not None and (
+                not kubeconfig.exists() or kubeconfig.read_bytes() != original_config
+            ):
+                kubeconfig.write_bytes(original_config)
             uid = _run_fault_local(fault)
             _log(f"injected {fault}; uid={uid}")
             payload = _run_agent(

@@ -23,11 +23,12 @@ Verified teacher trajectories for Supervised Fine-Tuning of `google/gemma-3-12b-
 
 ## Dataset scope
 
-- The dataset contains successful teacher trajectories from synthetic Gym faults.
+- The cleaned Gemma-compatible export contains 395 verified trajectories from 395 distinct synthetic Gym scenarios. Each conversation starts with a user message, alternates user and assistant turns, and ends with an assistant response.
+- OpenAI `gpt-6.2-sol` generated 171 rows. Mistral `deepseek-v4-1-flash-1017` generated 224 rows.
 - All 40 evaluation cases are held out from training.
 - Teacher models are recorded in the `model` field.
 
-See the [Modal training and serving guide](../docs/TRAINING.md) for the workflow.
+See the [training Gym](https://github.com/abhiyaligar/halo/blob/work/ft-gemma-k8s/gym/faults/gym/README.md) and [teacher collection and training guide](https://github.com/abhiyaligar/halo/blob/work/ft-gemma-k8s/docs/TRAINING.md) for the workflow.
 
 ## Format
 

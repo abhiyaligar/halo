@@ -7,7 +7,7 @@
 # are. Section 7 also says which submission is judged.
 #
 # You submit by pushing your final code, with this file filled in, to your public fork before the cutoff,
-# Dec 10, 11:59 PM CET. Pull requests are not submissions, and nothing replies when you push. The judges
+# Dec 13, 11:59 PM PT (Dec 14, 07:59 UTC). Pull requests are not submissions. The judges
 # rerun and measure your submission after the cutoff.
 #
 # Nothing checks this file before then. Keep to the fields below and to the type of each value: a key this
@@ -34,7 +34,7 @@ partner_tracks: ["openrouter", "white-circle", "modal"]
 title: "K8s troubleshooting agent for Gemma 3 with Daytona sandboxes and White Circle logging"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
-description: ""
+description: "Halo SFT with a LoRA adapter teaches Gemma 3 12B IT to diagnose and repair Kubernetes workloads from verified teacher trajectories."
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
@@ -54,10 +54,10 @@ base_commit: "6fe2d75d1a099a2a4648d18ea526f0fc8f463ff2"
 # With a reference row, this is its `compare.py measure` command at one point, or the trainer's launch line of
 # an rl or weight-sync row (README, "Measuring an optimization").
 run:
-  command: ""       # ONE command that reproduces your result
+  command: 'bash ft-gemma-k8s/gym/reproduce.sh "${EVAL_MODEL:?set the served model ID}" "${EVAL_SEED:?set the evaluation seed}"'
   config: ""        # path of the configuration it uses, if any
   gpus: 1           # GPUs it needs, 1 to 8, on one node
-  hardware: ""      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
+  hardware: "B200"  # Evaluation GPU type. The Halo SFT recipe ran on H200.
   minutes: null     # how long the command takes on that hardware
 
 # ------------------------------------------------------------------------------------------------------------
@@ -69,17 +69,20 @@ run:
 # and compare.py report prints the block for this section (README, "Measuring an optimization").
 result:
   metric: "K8s SRE frozen eval successes"
-  unit: "tasks / 30"
-  baseline: 6       # OpenRouter google/gemma-3-12b-it, Daytona parallel, 2026-12-12
-  value: null       # LoRA adapter score — fill after Phase 5 serve+eval
-  repeats: 1
-  seed: null
-  conditions: "catalog=eval, reveal_fault=false, provider=openrouter, model=google/gemma-3-12b-it, 20 Daytona sandboxes"
+  unit: "verified repairs / 120 case executions"
+  baseline: 43
+  value: 68
+  repeats: 3
+  seed: 42         # Halo SFT seed. See conditions for the evaluation seeds.
+  conditions: "Each matched pair used one Modal B200 vLLM endpoint, eight Daytona workers per full wave, all 40 frozen cases without fault hints, and the same verifier. Evaluation seeds were 42, 43, and 44. One seed 44 Base case was repeated after a pre-model infrastructure failure and counted once."
   # Every point you measured, slowdowns included, and every point your category requires. A submission that
   # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
   # and 128k.
-  points: []        # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
+  points:
+    - {label: "seed 42, 40 cases", baseline: 15, value: 21}
+    - {label: "seed 43, 40 cases", baseline: 15, value: 24}
+    - {label: "seed 44, 40 cases", baseline: 13, value: 23}
 
 # ------------------------------------------------------------------------------------------------------------
 # 4. Optimization tracks                                                                         (opt-* only)
@@ -102,15 +105,14 @@ optimization:
 # 5. Post-training tracks                                                                         (ft-* only)
 # ------------------------------------------------------------------------------------------------------------
 finetune:
-  checkpoint: ""        # HuggingFace repo with your checkpoint or adapter. Private while you work;
-                        # make it public for your final submission.
-  recipe: ""            # path of the Halo config you trained with
-  command: ""           # the training command you ran. Its seed goes in result.seed.
-  dataset: ""           # where your FULL training dataset is, on HuggingFace
-  dataset_code: ""      # path of the code that generated it
-  generated_with: []    # models that generated the data, each as "<service>: <model>"
-  eval_command: ""      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
-  eval_data: ""         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
+  checkpoint: "https://huggingface.co/abhiyaligar/gemma-3-12b-k8s-sre-lora" # Public adapter; revision under extra.
+  recipe: "ft-gemma-k8s/sft/gemma3-12b-k8s-lora.yaml"
+  command: "modal run ft-gemma-k8s/sft/train_modal.py --hub-model-id abhiyaligar/gemma-3-12b-k8s-sre-lora"
+  dataset: "https://huggingface.co/datasets/abhiyaligar/halo-ft-gemma-k8s-sre-sft"
+  dataset_code: "ft-gemma-k8s/gym/setup_and_run.py"
+  generated_with: ["OpenAI: gpt-6.2-sol", "Mistral: deepseek-v4-1-flash-1017"]
+  eval_command: 'bash ft-gemma-k8s/gym/reproduce.sh "${EVAL_MODEL:?set the served model ID}" "${EVAL_SEED:?set the evaluation seed}"'
+  eval_data: "ft-gemma-k8s/gym/faults"
   post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
 
@@ -120,7 +122,7 @@ finetune:
 # Every platform you list must also be in the "Platforms used" section of your writeup: what ran where, how
 # much, and why. A platform you don't disclose there can't count toward its partner's track.
 partner:
-  used: "openrouter (teacher LLMs), white-circle (gym logging), modal (planned H100 LoRA SFT)"
+  used: "OpenRouter served Gemma for the initial baseline. White Circle logged Gym messages, reasoning, tool calls, and outcomes during data collection and cloud evaluation. Its policies flagged destructive kubectl commands for review. Modal ran Halo LoRA SFT on H200 and hosted matched vLLM evaluation on B200, with eight Daytona workers per wave."
   url: ""           # where to look at what you built, for example a demo
   video: ""
 
@@ -155,12 +157,14 @@ writeup: ""         # address of your writeup on your HuggingFace Space or on Lo
                     # are out. Cover: what you did and why, method, results, how to
                     # reproduce, third-party materials, your team lead (Team lead: @your-github-handle), and
                     # a "Platforms used" section.
-artifacts: []       # paths with logs, traces or profiles
-agents: []          # coding agents used: - {name: "Claude Code", model: "..."}
-notes: ""           # free form: anything else the judges should know
-limitations: ""     # free form: where it does not help, what it costs, what you did not test
+artifacts: ["ft-gemma-k8s/docs/eval-results.csv", "ft-gemma-k8s/docs/EVALUATION.md"]
+agents: [{name: "Codex", model: "GPT-6"}]
+notes: "Matched results use the pinned LoRA revision. The local training export has 395 verified Gym trajectories and no evaluation scenario IDs. Modal app ap-SsaFnvAaGBuWlgCwaMRr0M recorded one successful full H200 training call and the pinned epoch-2 Hub commit landed just before the app stopped. The command reproduces the training and export options; original shell-only flags were unavailable. The local evaluator requires a disposable k3s cluster and a loopback vLLM server provisioned with the selected weights."
+limitations: "Scores measure synthetic Kubernetes recovery on the frozen suite. A Linux GPU host with Docker and a staged Gemma base snapshot can start the runtime with the launcher. Inside the public Halo image, evaluation requires a disposable k3s cluster and loopback vLLM provisioned with the selected weights."
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.
 extra:
   model: "google/gemma-3-12b-it"
+  adapter_revision: "78546e36181eef4f97c4497ccb7ff23b6090c150"
+  dataset_revision: "f5fa8e57e6484041a7c5d539e00548971131cb24"

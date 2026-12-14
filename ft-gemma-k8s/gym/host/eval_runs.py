@@ -72,7 +72,7 @@ def _row_status(row: dict[str, Any] | None) -> str:
         return "passed"
     if row.get("outcome") == "startup_failed":
         return "infra"
-    agent_touched = any(key in row for key in ("turns", "verifier", "session_id"))
+    agent_touched = any(row.get(key) is not None for key in ("turns", "verifier", "session_id"))
     if not agent_touched:
         return "infra"
     return "failed"

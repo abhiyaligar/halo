@@ -1094,6 +1094,8 @@ def run_parallel_suite(
         "states": states,
         "artifacts_dir": str(run_artifact_root(state_path).resolve()),
     }
+    if values.get("HALO_EVAL_SEED") is not None:
+        multi["eval_seed"] = int(values["HALO_EVAL_SEED"])
 
     def persist_state() -> None:
         multi["sandboxes"] = len(states)
@@ -1158,6 +1160,7 @@ def main(argv: list[str] | None = None) -> int:
         default="inject-validate",
     )
     p.add_argument("--suite-mode", choices=("2", "3"), default="3", help="For suite-detach: 2=baseline 3=teacher")
+    p.add_argument("--seed", type=int, help="Sampling seed for a detached mode-2 evaluation")
     p.add_argument("--max-faults", type=int, default=0, help="Optional cap for faster smoke (0=all)")
     p.add_argument("--keep-sandboxes", action="store_true", help="Do not delete after inject-validate")
     p.add_argument(
@@ -1190,6 +1193,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--hard", action="store_true")
     add_provider_args(p)
     args = p.parse_args(argv)
+    if args.seed is not None and (args.mode != "suite-detach" or args.suite_mode != "2"):
+        p.error("--seed requires --mode suite-detach --suite-mode 2")
 
     if args.mode == "smoke":
         # Default: keep sandboxes (detached). Pass --delete-sandboxes to tear down after check.
@@ -1267,6 +1272,8 @@ def main(argv: list[str] | None = None) -> int:
     launch_failed = False
     for job_index, job in enumerate(jobs):
         job_values = apply_provider_to_values(base_values, job["config"])
+        if args.seed is not None:
+            job_values["HALO_EVAL_SEED"] = str(args.seed)
         job_state_path = base_state_path
         if base_state_path is not None and len(jobs) > 1:
             suffix = f"_{job_index + 1}_{job['provider']}"

@@ -783,7 +783,7 @@ def sandbox_env(values: dict[str, str], *, fault_family: str, mode: str) -> dict
         or values.get("OPENROUTER_API_KEY")
         or ""
     )
-    return {
+    env = {
         "MODEL_NAME": values["MODEL_NAME"],
         "API_BASE_URL": values["API_BASE_URL"],
         "MODEL_API_KEY": api_key,
@@ -802,6 +802,9 @@ def sandbox_env(values: dict[str, str], *, fault_family: str, mode: str) -> dict
         "HALO_GREEN_GRACE_TURNS": values.get("HALO_GREEN_GRACE_TURNS", "5"),
         "HALO_VERIFIER_RECOVERY": values.get("HALO_VERIFIER_RECOVERY", "1"),
     }
+    if values.get("HALO_EVAL_SEED") is not None:
+        env["HALO_EVAL_SEED"] = str(int(values["HALO_EVAL_SEED"]))
+    return env
 
 
 def _exec(sandbox, command: str, *, timeout: int = 600) -> tuple[int, str, str]:

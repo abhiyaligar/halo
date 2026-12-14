@@ -147,6 +147,7 @@ ft-gemma-k8s/gym/last_provider_routes.json
 ft-gemma-k8s/gym/last_smoke.json
 ft-gemma-k8s/gym/last_run_*.json
 ft-gemma-k8s/gym/last_suite_*.json
+ft-gemma-k8s/gym/modal_serve_url.txt
 ft-gemma-k8s/gym/observe_budgets.json
 ft-gemma-k8s/gym/whitecircle_setup_result.json
 ft-gemma-k8s/gym/pending_*.json
