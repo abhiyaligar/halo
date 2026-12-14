@@ -29,7 +29,13 @@ One Base case at seed 44 was retried after a startup failure and counted once. [
 
 ## How to reproduce
 
-The manifest records the Modal training and Hub export command in `finetune.command`. The evaluator launcher scores one model and seed. It starts the runtime on a Docker GPU host using public model snapshots, or uses a fresh k3s cluster and loopback vLLM already provisioned for the public Halo image. [Evaluation guide](../ft-gemma-k8s/docs/EVALUATION.md)
+Run the LoRA evaluation from the repository root.
+
+```bash
+bash ft-gemma-k8s/gym/reproduce.sh k8s-sre 42
+```
+
+Pass `google/gemma-3-12b-it` for the base model and use seed 42, 43, or 44. The launcher starts k3s and vLLM on a Linux GPU host with NVIDIA Docker. Inside the public Halo image, it uses a provisioned local runtime. The manifest records the training and export command in `finetune.command`. [Evaluation guide](../ft-gemma-k8s/docs/EVALUATION.md)
 
 ## What it builds on
 
