@@ -11,6 +11,7 @@ update this file in the same commit as the manifest, and state no number here th
 | Best use of Modal | `modal` | Partner best-use |
 | Best use of OpenRouter | `openrouter` | Partner best-use |
 | Best use of White Circle | `white-circle` | Partner best-use |
+| Best use of Lovable | `lovable` | Partner best-use |
 
 - Model: google/gemma-3-12b-it
 - Team lead: @abhiyaligar
@@ -50,7 +51,7 @@ Google Gemma 3 12B IT is the base model. Halo SFT trains the adapter on verified
 
 | Platform | How we used it |
 | --- | --- |
-| Modal | Ran Halo LoRA SFT on H200 and hosted vLLM on B200 for the matched evaluation. |
+| Modal | Ran the full Halo LoRA SFT call on one H200 for about 32 minutes and hosted vLLM on B200 for evaluation. |
 | Daytona | Ran parallel k3s sandboxes for teacher trajectory collection and evaluation. |
 | OpenRouter | Served Base Gemma for the initial Kubernetes evaluation. |
 | OpenAI | Served `gpt-6.2-sol` as a teacher for collecting Gym repair trajectories. |
@@ -58,6 +59,7 @@ Google Gemma 3 12B IT is the base model. Halo SFT trains the adapter on verified
 | White Circle | Logged messages, reasoning, tool calls, and outcomes during data collection and cloud evaluation. Policies flagged destructive `kubectl` commands for review. |
 | Hugging Face | Hosts the public LoRA adapter and SFT dataset. |
 | NVIDIA Brev | Provided an H100 for evaluator verification. |
+| Lovable | Hosts the [public writeup and evaluation charts](https://ft-gemma.lovable.app/). |
 
 ## Limits
 

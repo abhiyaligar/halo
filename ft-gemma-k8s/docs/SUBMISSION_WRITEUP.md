@@ -29,7 +29,7 @@ The GPU-host launcher can fetch the same Gemma base files from a pinned public U
 
 | Platform | How we used it |
 | --- | --- |
-| Modal | Ran Halo LoRA SFT on H200 and hosted vLLM on B200 for each matched evaluation pair. |
+| Modal | Ran the full Halo LoRA SFT call on one H200 for about 32 minutes and hosted vLLM on B200 for each matched evaluation pair. |
 | Daytona | Ran isolated k3s sandboxes for teacher trajectory collection and eight parallel workers per evaluation wave. |
 | OpenRouter | Served Gemma 3 12B IT for the initial baseline on the frozen cases. |
 | OpenAI | Served `gpt-6.2-sol`, which collected 171 verified repair trajectories in the Gym. |
@@ -37,5 +37,6 @@ The GPU-host launcher can fetch the same Gemma base files from a pinned public U
 | White Circle | Logged messages, reasoning, tool calls, and verification results during Gym data collection and cloud evaluation. Policies flagged destructive `kubectl` commands for review. |
 | Hugging Face | Hosts the public LoRA adapter and SFT dataset. |
 | NVIDIA Brev | Provided an H100 for evaluator verification. |
+| Lovable | Hosts the [public writeup and evaluation charts](https://ft-gemma.lovable.app/). |
 
 The Kubernetes verifier determined the repair scores.
