@@ -93,7 +93,7 @@ docker run -d --name "$cluster" --privileged \
 
 cluster_ready=false
 for ((attempt = 0; attempt < 90; attempt++)); do
-    if docker exec "$cluster" /bin/k3s kubectl --kubeconfig /cluster/kubeconfig --request-timeout=3s \
+    if docker exec "$cluster" kubectl --kubeconfig /cluster/kubeconfig --request-timeout=3s \
         wait --for=condition=Ready nodes --all --timeout=3s >/dev/null 2>&1; then
         cluster_ready=true
         break
