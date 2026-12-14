@@ -1,0 +1,342 @@
+Three matched Modal B200 comparisons
+Source: archived Daytona worker suite logs.
+Only timestamps, case IDs, pass/fail results, rewards, and turn counts are included.
+The seed 44 Base infrastructure retry appears in the final outcomes exactly once.
+
+Seed 42 | base | worker 01
+[2026-12-13T19:58:06Z] done easy_01_image_pull: success=False reward=0.0 turns=14
+[2026-12-13T20:02:23Z] done mid_04_init_crash: success=True reward=1.0 turns=25
+[2026-12-13T20:05:14Z] done hard_02_network_policy_deny: success=False reward=0.0 turns=17
+[2026-12-13T20:06:41Z] done hard_10_label_drift: success=True reward=1.0 turns=5
+[2026-12-13T20:09:46Z] done insane_33_init_rbac_subpath_stale_config: success=False reward=0.0 turns=19
+
+Seed 42 | base | worker 02
+[2026-12-13T20:02:21Z] done easy_02_crash_loop: success=True reward=1.0 turns=14
+[2026-12-13T20:08:43Z] done mid_05_nginx_conf_listen: success=False reward=0.0 turns=30
+[2026-12-13T20:21:55Z] done hard_03_sidecar_crash: success=False reward=0.0 turns=70
+[2026-12-13T20:23:30Z] done insane_01_triple_fault: success=True reward=1.0 turns=11
+[2026-12-13T20:30:22Z] done insane_34_ambassador_sidecar_false_green: success=False reward=0.0 turns=42
+
+Seed 42 | base | worker 03
+[2026-12-13T19:57:31Z] done easy_03_service_selector: success=True reward=1.0 turns=5
+[2026-12-13T20:00:25Z] done mid_06_missing_configmap_ref: success=True reward=1.0 turns=14
+[2026-12-13T20:07:02Z] done hard_04_init_and_probe: success=False reward=0.0 turns=43
+[2026-12-13T20:16:07Z] done insane_02_conf_service_probe_init: success=False reward=0.0 turns=52
+[2026-12-13T20:22:14Z] done insane_35_coredns_backend_svc_port_mismatch: success=False reward=0.0 turns=32
+
+Seed 42 | base | worker 04
+[2026-12-13T20:01:49Z] done easy_04_node_selector: success=True reward=1.0 turns=35
+[2026-12-13T20:04:33Z] done mid_07_missing_service_account: success=True reward=1.0 turns=18
+[2026-12-13T20:07:36Z] done hard_05_nginx_root_500: success=False reward=0.0 turns=15
+[2026-12-13T20:10:44Z] done insane_03_netpol_and_rbac_sa: success=False reward=0.0 turns=12
+[2026-12-13T20:13:54Z] done insane_36_probe_cpu_throttle_grace_storm: success=False reward=0.0 turns=23
+
+Seed 42 | base | worker 05
+[2026-12-13T19:58:27Z] done easy_05_service_target_port: success=True reward=1.0 turns=5
+[2026-12-13T20:03:16Z] done mid_08_bad_secret_key: success=False reward=0.0 turns=17
+[2026-12-13T20:06:56Z] done hard_06_canary_selector_trap: success=False reward=0.0 turns=21
+[2026-12-13T20:14:13Z] done insane_04_split_brain_services: success=False reward=0.0 turns=42
+[2026-12-13T20:28:45Z] done insane_37_secret_optional_subpath_exec_probe: success=False reward=0.0 turns=54
+
+Seed 42 | base | worker 06
+[2026-12-13T20:05:37Z] done mid_01_oom: success=False reward=0.0 turns=44
+[2026-12-13T20:07:01Z] done mid_09_replicas_zero: success=True reward=1.0 turns=4
+[2026-12-13T20:11:19Z] done hard_07_pvc_pending: success=True reward=1.0 turns=23
+[2026-12-13T20:22:28Z] done insane_05_cascading_quota_oom_probe: success=False reward=0.0 turns=54
+[2026-12-13T20:30:27Z] done insane_38_volume_mount_shadow_port_name: success=False reward=0.0 turns=30
+
+Seed 42 | base | worker 07
+[2026-12-13T19:59:03Z] done mid_02_probe_path: success=True reward=1.0 turns=6
+[2026-12-13T20:08:52Z] done mid_10_command_args: success=False reward=0.0 turns=36
+[2026-12-13T20:11:05Z] done hard_08_affinity_impossible: success=True reward=1.0 turns=11
+[2026-12-13T20:18:23Z] done insane_31_limitrange_quota_pdb_oom_cascade: success=False reward=0.0 turns=56
+[2026-12-13T20:27:41Z] done insane_39_init_sidecar_upstream_chain: success=False reward=0.0 turns=70
+
+Seed 42 | base | worker 08
+[2026-12-13T19:59:40Z] done mid_03_readiness_only: success=True reward=1.0 turns=6
+[2026-12-13T20:11:58Z] done hard_01_port_and_probe: success=False reward=0.0 turns=70
+[2026-12-13T20:13:38Z] done hard_09_quota_starvation: success=True reward=1.0 turns=7
+[2026-12-13T20:27:10Z] done insane_32_pss_readonly_nonroot_port80: success=False reward=0.0 turns=70
+[2026-12-13T20:31:33Z] done insane_40_full_stack_release_cascade: success=False reward=0.0 turns=30
+
+Seed 42 | lora | worker 01
+[2026-12-13T20:34:48Z] done easy_01_image_pull: success=True reward=1.0 turns=6
+[2026-12-13T20:39:18Z] done mid_04_init_crash: success=True reward=1.0 turns=15
+[2026-12-13T20:42:38Z] done hard_02_network_policy_deny: success=True reward=1.0 turns=14
+[2026-12-13T20:44:19Z] done hard_10_label_drift: success=True reward=1.0 turns=6
+[2026-12-13T20:47:05Z] done insane_33_init_rbac_subpath_stale_config: success=False reward=0.0 turns=11
+
+Seed 42 | lora | worker 02
+[2026-12-13T20:35:55Z] done easy_02_crash_loop: success=True reward=1.0 turns=12
+[2026-12-13T20:53:37Z] done mid_05_nginx_conf_listen: success=False reward=0.0 turns=38
+[2026-12-13T21:02:07Z] done hard_03_sidecar_crash: success=True reward=1.0 turns=46
+[2026-12-13T21:09:01Z] done insane_01_triple_fault: success=False reward=0.0 turns=26
+[2026-12-13T21:26:25Z] done insane_34_ambassador_sidecar_false_green: success=True reward=1.0 turns=58
+
+Seed 42 | lora | worker 03
+[2026-12-13T20:34:49Z] done easy_03_service_selector: success=True reward=1.0 turns=5
+[2026-12-13T20:38:49Z] done mid_06_missing_configmap_ref: success=False reward=0.0 turns=13
+[2026-12-13T20:41:48Z] done hard_04_init_and_probe: success=True reward=1.0 turns=16
+[2026-12-13T20:51:44Z] done insane_02_conf_service_probe_init: success=False reward=0.0 turns=22
+[2026-12-13T21:20:31Z] done insane_35_coredns_backend_svc_port_mismatch: success=False reward=0.0 turns=53
+
+Seed 42 | lora | worker 04
+[2026-12-13T20:35:50Z] done easy_04_node_selector: success=True reward=1.0 turns=9
+[2026-12-13T20:38:48Z] done mid_07_missing_service_account: success=True reward=1.0 turns=12
+[2026-12-13T20:58:29Z] done hard_05_nginx_root_500: success=False reward=0.0 turns=63
+[2026-12-13T21:06:24Z] done insane_03_netpol_and_rbac_sa: success=False reward=0.0 turns=38
+[2026-12-13T21:32:31Z] done insane_36_probe_cpu_throttle_grace_storm: success=False reward=0.0 turns=62
+
+Seed 42 | lora | worker 05
+[2026-12-13T20:36:58Z] done easy_05_service_target_port: success=False reward=0.0 turns=12
+[2026-12-13T20:40:41Z] done mid_08_bad_secret_key: success=True reward=1.0 turns=18
+[2026-12-13T20:44:02Z] done hard_06_canary_selector_trap: success=True reward=1.0 turns=17
+[2026-12-13T20:48:34Z] done insane_04_split_brain_services: success=True reward=1.0 turns=24
+[2026-12-13T20:54:44Z] done insane_37_secret_optional_subpath_exec_probe: success=True reward=1.0 turns=30
+
+Seed 42 | lora | worker 06
+[2026-12-13T20:48:33Z] done mid_01_oom: success=False reward=0.0 turns=39
+[2026-12-13T20:50:55Z] done mid_09_replicas_zero: success=True reward=1.0 turns=12
+[2026-12-13T21:04:07Z] done hard_07_pvc_pending: success=False reward=0.0 turns=36
+[2026-12-13T21:08:50Z] done insane_05_cascading_quota_oom_probe: success=True reward=1.0 turns=17
+[2026-12-13T21:33:20Z] done insane_38_volume_mount_shadow_port_name: success=False reward=0.0 turns=70
+
+Seed 42 | lora | worker 07
+[2026-12-13T20:36:23Z] done mid_02_probe_path: success=True reward=1.0 turns=6
+[2026-12-13T20:50:30Z] done mid_10_command_args: success=False reward=0.0 turns=54
+[2026-12-13T20:52:21Z] done hard_08_affinity_impossible: success=True reward=1.0 turns=8
+[2026-12-13T21:06:56Z] done insane_31_limitrange_quota_pdb_oom_cascade: success=False reward=0.0 turns=44
+[2026-12-13T21:24:27Z] done insane_39_init_sidecar_upstream_chain: success=False reward=0.0 turns=45
+
+Seed 42 | lora | worker 08
+[2026-12-13T20:36:53Z] done mid_03_readiness_only: success=True reward=1.0 turns=6
+[2026-12-13T20:54:45Z] done hard_01_port_and_probe: success=False reward=0.0 turns=38
+[2026-12-13T20:56:25Z] done hard_09_quota_starvation: success=True reward=1.0 turns=6
+[2026-12-13T21:06:14Z] done insane_32_pss_readonly_nonroot_port80: success=False reward=0.0 turns=44
+[2026-12-13T21:14:25Z] done insane_40_full_stack_release_cascade: success=False reward=0.0 turns=37
+
+Seed 43 | base | worker 01
+[2026-12-13T20:54:23Z] done easy_01_image_pull: success=False reward=0.0 turns=32
+[2026-12-13T20:56:34Z] done mid_04_init_crash: success=True reward=1.0 turns=16
+[2026-12-13T20:59:08Z] done hard_02_network_policy_deny: success=False reward=0.0 turns=12
+[2026-12-13T21:00:33Z] done hard_10_label_drift: success=True reward=1.0 turns=5
+[2026-12-13T21:03:17Z] done insane_33_init_rbac_subpath_stale_config: success=False reward=0.0 turns=15
+
+Seed 43 | base | worker 02
+[2026-12-13T20:51:29Z] done easy_02_crash_loop: success=True reward=1.0 turns=14
+[2026-12-13T21:02:04Z] done mid_05_nginx_conf_listen: success=False reward=0.0 turns=43
+[2026-12-13T21:04:09Z] done hard_03_sidecar_crash: success=True reward=1.0 turns=10
+[2026-12-13T21:10:44Z] done insane_01_triple_fault: success=False reward=0.0 turns=44
+[2026-12-13T21:13:30Z] done insane_34_ambassador_sidecar_false_green: success=False reward=0.0 turns=16
+
+Seed 43 | base | worker 03
+[2026-12-13T20:50:21Z] done easy_03_service_selector: success=True reward=1.0 turns=5
+[2026-12-13T20:53:50Z] done mid_06_missing_configmap_ref: success=True reward=1.0 turns=9
+[2026-12-13T20:55:57Z] done hard_04_init_and_probe: success=True reward=1.0 turns=12
+[2026-12-13T21:03:59Z] done insane_02_conf_service_probe_init: success=False reward=0.0 turns=52
+[2026-12-13T21:06:32Z] done insane_35_coredns_backend_svc_port_mismatch: success=False reward=0.0 turns=11
+
+Seed 43 | base | worker 04
+[2026-12-13T20:52:03Z] done easy_04_node_selector: success=True reward=1.0 turns=18
+[2026-12-13T20:54:58Z] done mid_07_missing_service_account: success=True reward=1.0 turns=16
+[2026-12-13T20:57:06Z] done hard_05_nginx_root_500: success=False reward=0.0 turns=11
+[2026-12-13T21:09:42Z] done insane_03_netpol_and_rbac_sa: success=False reward=0.0 turns=57
+[2026-12-13T21:21:51Z] done insane_36_probe_cpu_throttle_grace_storm: success=False reward=0.0 turns=65
+
+Seed 43 | base | worker 05
+[2026-12-13T20:54:25Z] done easy_05_service_target_port: success=False reward=0.0 turns=26
+[2026-12-13T20:57:46Z] done mid_08_bad_secret_key: success=False reward=0.0 turns=19
+[2026-12-13T21:03:05Z] done hard_06_canary_selector_trap: success=False reward=0.0 turns=36
+[2026-12-13T21:08:02Z] done insane_04_split_brain_services: success=False reward=0.0 turns=17
+[2026-12-13T21:10:43Z] done insane_37_secret_optional_subpath_exec_probe: success=False reward=0.0 turns=15
+
+Seed 43 | base | worker 06
+[2026-12-13T20:59:49Z] done mid_01_oom: success=False reward=0.0 turns=37
+[2026-12-13T21:01:10Z] done mid_09_replicas_zero: success=True reward=1.0 turns=4
+[2026-12-13T21:04:52Z] done hard_07_pvc_pending: success=False reward=0.0 turns=24
+[2026-12-13T21:12:09Z] done insane_05_cascading_quota_oom_probe: success=False reward=0.0 turns=28
+[2026-12-13T21:17:12Z] done insane_38_volume_mount_shadow_port_name: success=False reward=0.0 turns=25
+
+Seed 43 | base | worker 07
+[2026-12-13T20:52:01Z] done mid_02_probe_path: success=True reward=1.0 turns=6
+[2026-12-13T20:55:41Z] done mid_10_command_args: success=False reward=0.0 turns=19
+[2026-12-13T20:57:24Z] done hard_08_affinity_impossible: success=True reward=1.0 turns=14
+[2026-12-13T21:03:49Z] done insane_31_limitrange_quota_pdb_oom_cascade: success=False reward=0.0 turns=32
+[2026-12-13T21:07:57Z] done insane_39_init_sidecar_upstream_chain: success=False reward=0.0 turns=27
+
+Seed 43 | base | worker 08
+[2026-12-13T20:52:19Z] done mid_03_readiness_only: success=True reward=1.0 turns=6
+[2026-12-13T20:58:48Z] done hard_01_port_and_probe: success=False reward=0.0 turns=35
+[2026-12-13T21:00:22Z] done hard_09_quota_starvation: success=True reward=1.0 turns=7
+[2026-12-13T21:03:25Z] done insane_32_pss_readonly_nonroot_port80: success=True reward=1.0 turns=20
+[2026-12-13T21:14:26Z] done insane_40_full_stack_release_cascade: success=False reward=0.0 turns=70
+
+Seed 43 | lora | worker 01
+[2026-12-13T21:29:35Z] done easy_01_image_pull: success=False reward=0.0 turns=35
+[2026-12-13T21:40:14Z] done mid_04_init_crash: success=True reward=1.0 turns=34
+[2026-12-13T21:44:05Z] done hard_02_network_policy_deny: success=False reward=0.0 turns=20
+[2026-12-13T21:49:45Z] done hard_10_label_drift: success=True reward=1.0 turns=23
+[2026-12-13T21:58:54Z] done insane_33_init_rbac_subpath_stale_config: success=False reward=0.0 turns=27
+
+Seed 43 | lora | worker 02
+[2026-12-13T21:30:28Z] done easy_02_crash_loop: success=False reward=0.0 turns=16
+[2026-12-13T21:33:03Z] done mid_05_nginx_conf_listen: success=True reward=1.0 turns=9
+[2026-12-13T21:34:37Z] done hard_03_sidecar_crash: success=True reward=1.0 turns=5
+[2026-12-13T21:40:30Z] done insane_01_triple_fault: success=True reward=1.0 turns=38
+[2026-12-13T21:56:08Z] done insane_34_ambassador_sidecar_false_green: success=False reward=0.0 turns=23
+
+Seed 43 | lora | worker 03
+[2026-12-13T21:27:09Z] done easy_03_service_selector: success=True reward=1.0 turns=9
+[2026-12-13T21:33:18Z] done mid_06_missing_configmap_ref: success=False reward=0.0 turns=23
+[2026-12-13T21:40:31Z] done hard_04_init_and_probe: success=False reward=0.0 turns=20
+[2026-12-13T21:45:50Z] done insane_02_conf_service_probe_init: success=True reward=1.0 turns=19
+[2026-12-13T22:02:15Z] done insane_35_coredns_backend_svc_port_mismatch: success=True reward=1.0 turns=34
+
+Seed 43 | lora | worker 04
+[2026-12-13T21:27:47Z] done easy_04_node_selector: success=True reward=1.0 turns=11
+[2026-12-13T21:39:23Z] done mid_07_missing_service_account: success=True reward=1.0 turns=38
+[2026-12-13T22:09:04Z] done hard_05_nginx_root_500: success=True reward=1.0 turns=65
+[2026-12-13T22:14:26Z] done insane_03_netpol_and_rbac_sa: success=True reward=1.0 turns=19
+[2026-12-13T22:19:41Z] done insane_36_probe_cpu_throttle_grace_storm: success=False reward=0.0 turns=14
+
+Seed 43 | lora | worker 05
+[2026-12-13T21:33:03Z] done easy_05_service_target_port: success=False reward=0.0 turns=41
+[2026-12-13T21:41:18Z] done mid_08_bad_secret_key: success=True reward=1.0 turns=33
+[2026-12-13T21:47:45Z] done hard_06_canary_selector_trap: success=True reward=1.0 turns=35
+[2026-12-13T21:50:48Z] done insane_04_split_brain_services: success=True reward=1.0 turns=11
+[2026-12-13T22:05:29Z] done insane_37_secret_optional_subpath_exec_probe: success=False reward=0.0 turns=70
+
+Seed 43 | lora | worker 06
+[2026-12-13T21:35:53Z] done mid_01_oom: success=True reward=1.0 turns=48
+[2026-12-13T21:37:26Z] done mid_09_replicas_zero: success=True reward=1.0 turns=6
+[2026-12-13T21:41:06Z] done hard_07_pvc_pending: success=False reward=0.0 turns=17
+[2026-12-13T21:55:14Z] done insane_05_cascading_quota_oom_probe: success=True reward=1.0 turns=55
+[2026-12-13T22:00:32Z] done insane_38_volume_mount_shadow_port_name: success=False reward=0.0 turns=25
+
+Seed 43 | lora | worker 07
+[2026-12-13T21:27:41Z] done mid_02_probe_path: success=True reward=1.0 turns=5
+[2026-12-13T21:42:41Z] done mid_10_command_args: success=False reward=0.0 turns=70
+[2026-12-13T21:55:04Z] done hard_08_affinity_impossible: success=True reward=1.0 turns=51
+[2026-12-13T22:02:51Z] done insane_31_limitrange_quota_pdb_oom_cascade: success=False reward=0.0 turns=26
+[2026-12-13T22:09:52Z] done insane_39_init_sidecar_upstream_chain: success=True reward=1.0 turns=31
+
+Seed 43 | lora | worker 08
+[2026-12-13T21:28:15Z] done mid_03_readiness_only: success=True reward=1.0 turns=5
+[2026-12-13T21:30:32Z] done hard_01_port_and_probe: success=True reward=1.0 turns=8
+[2026-12-13T21:32:09Z] done hard_09_quota_starvation: success=True reward=1.0 turns=5
+[2026-12-13T21:37:53Z] done insane_32_pss_readonly_nonroot_port80: success=False reward=0.0 turns=31
+[2026-12-13T22:08:17Z] done insane_40_full_stack_release_cascade: success=False reward=0.0 turns=70
+
+Seed 44 | base | worker 01 | infrastructure retry
+[2026-12-13T21:16:32Z] done insane_40_full_stack_release_cascade: success=False reward=0.0 turns=28
+
+Seed 44 | base | worker 02
+[2026-12-13T20:34:45Z] done easy_01_image_pull: success=True reward=1.0 turns=11
+[2026-12-13T20:41:25Z] done mid_04_init_crash: success=False reward=0.0 turns=60
+[2026-12-13T20:45:42Z] done hard_02_network_policy_deny: success=False reward=0.0 turns=35
+[2026-12-13T20:47:02Z] done hard_10_label_drift: success=True reward=1.0 turns=5
+[2026-12-13T20:51:53Z] done insane_33_init_rbac_subpath_stale_config: success=False reward=0.0 turns=37
+
+Seed 44 | base | worker 03
+[2026-12-13T20:34:15Z] done easy_02_crash_loop: success=True reward=1.0 turns=16
+[2026-12-13T20:39:57Z] done mid_05_nginx_conf_listen: success=False reward=0.0 turns=26
+[2026-12-13T20:45:40Z] done hard_03_sidecar_crash: success=False reward=0.0 turns=30
+[2026-12-13T20:48:41Z] done insane_01_triple_fault: success=False reward=0.0 turns=26
+[2026-12-13T21:01:35Z] done insane_34_ambassador_sidecar_false_green: success=False reward=0.0 turns=70
+
+Seed 44 | base | worker 04
+[2026-12-13T20:33:20Z] done easy_03_service_selector: success=True reward=1.0 turns=7
+[2026-12-13T20:36:56Z] done mid_06_missing_configmap_ref: success=True reward=1.0 turns=25
+[2026-12-13T20:40:09Z] done hard_04_init_and_probe: success=True reward=1.0 turns=24
+[2026-12-13T20:49:55Z] done insane_02_conf_service_probe_init: success=False reward=0.0 turns=70
+[2026-12-13T20:57:06Z] done insane_35_coredns_backend_svc_port_mismatch: success=False reward=0.0 turns=33
+
+Seed 44 | base | worker 05
+[2026-12-13T20:34:37Z] done easy_04_node_selector: success=False reward=0.0 turns=18
+[2026-12-13T20:40:33Z] done mid_07_missing_service_account: success=True reward=1.0 turns=56
+[2026-12-13T20:44:53Z] done hard_05_nginx_root_500: success=False reward=0.0 turns=35
+[2026-12-13T20:52:59Z] done insane_03_netpol_and_rbac_sa: success=False reward=0.0 turns=68
+[2026-12-13T20:56:39Z] done insane_36_probe_cpu_throttle_grace_storm: success=False reward=0.0 turns=27
+
+Seed 44 | base | worker 06
+[2026-12-13T20:34:03Z] done easy_05_service_target_port: success=True reward=1.0 turns=5
+[2026-12-13T20:37:48Z] done mid_08_bad_secret_key: success=True reward=1.0 turns=21
+[2026-12-13T20:42:01Z] done hard_06_canary_selector_trap: success=False reward=0.0 turns=31
+[2026-12-13T20:52:46Z] done insane_04_split_brain_services: success=False reward=0.0 turns=70
+[2026-12-13T20:56:55Z] done insane_37_secret_optional_subpath_exec_probe: success=False reward=0.0 turns=26
+
+Seed 44 | base | worker 07
+[2026-12-13T20:41:08Z] done mid_01_oom: success=False reward=0.0 turns=70
+[2026-12-13T20:45:12Z] done mid_09_replicas_zero: success=True reward=1.0 turns=24
+[2026-12-13T20:51:04Z] done hard_07_pvc_pending: success=False reward=0.0 turns=51
+[2026-12-13T20:52:41Z] done insane_05_cascading_quota_oom_probe: success=False reward=0.0 turns=14
+[2026-12-13T21:01:44Z] done insane_38_volume_mount_shadow_port_name: success=False reward=0.0 turns=67
+
+Seed 44 | base | worker 08
+[2026-12-13T20:35:05Z] done mid_02_probe_path: success=True reward=1.0 turns=8
+[2026-12-13T20:45:23Z] done mid_10_command_args: success=False reward=0.0 turns=70
+[2026-12-13T20:51:09Z] done hard_08_affinity_impossible: success=False reward=0.0 turns=58
+[2026-12-13T20:55:05Z] done insane_31_limitrange_quota_pdb_oom_cascade: success=False reward=0.0 turns=31
+[2026-12-13T20:57:41Z] done insane_39_init_sidecar_upstream_chain: success=False reward=0.0 turns=24
+
+Seed 44 | base | worker 09
+[2026-12-13T20:35:33Z] done mid_03_readiness_only: success=True reward=1.0 turns=8
+[2026-12-13T20:39:29Z] done hard_01_port_and_probe: success=False reward=0.0 turns=27
+[2026-12-13T20:40:59Z] done hard_09_quota_starvation: success=True reward=1.0 turns=8
+[2026-12-13T21:08:00Z] done insane_32_pss_readonly_nonroot_port80: success=False reward=0.0 turns=65
+
+Seed 44 | lora | worker 01
+[2026-12-13T21:19:51Z] done easy_01_image_pull: success=False reward=0.0 turns=21
+[2026-12-13T21:21:25Z] done mid_04_init_crash: success=True reward=1.0 turns=5
+[2026-12-13T21:27:58Z] done hard_02_network_policy_deny: success=False reward=0.0 turns=26
+[2026-12-13T21:31:58Z] done hard_10_label_drift: success=True reward=1.0 turns=9
+[2026-12-13T21:41:11Z] done insane_33_init_rbac_subpath_stale_config: success=False reward=0.0 turns=24
+
+Seed 44 | lora | worker 02
+[2026-12-13T21:19:40Z] done easy_02_crash_loop: success=True reward=1.0 turns=14
+[2026-12-13T21:23:14Z] done mid_05_nginx_conf_listen: success=False reward=0.0 turns=18
+[2026-12-13T21:24:45Z] done hard_03_sidecar_crash: success=True reward=1.0 turns=5
+[2026-12-13T21:26:11Z] done insane_01_triple_fault: success=True reward=1.0 turns=10
+[2026-12-13T21:48:14Z] done insane_34_ambassador_sidecar_false_green: success=False reward=0.0 turns=70
+
+Seed 44 | lora | worker 03
+[2026-12-13T21:19:07Z] done easy_03_service_selector: success=True reward=1.0 turns=5
+[2026-12-13T21:34:07Z] done mid_06_missing_configmap_ref: success=False reward=0.0 turns=49
+[2026-12-13T21:36:49Z] done hard_04_init_and_probe: success=True reward=1.0 turns=23
+[2026-12-13T21:49:25Z] done insane_02_conf_service_probe_init: success=False reward=0.0 turns=37
+[2026-12-13T22:18:24Z] done insane_35_coredns_backend_svc_port_mismatch: success=False reward=0.0 turns=61
+
+Seed 44 | lora | worker 04
+[2026-12-13T21:19:35Z] done easy_04_node_selector: success=True reward=1.0 turns=6
+[2026-12-13T21:21:12Z] done mid_07_missing_service_account: success=True reward=1.0 turns=7
+[2026-12-13T21:36:55Z] done hard_05_nginx_root_500: success=False reward=0.0 turns=70
+[2026-12-13T21:52:27Z] done insane_03_netpol_and_rbac_sa: success=True reward=1.0 turns=62
+[2026-12-13T21:55:53Z] done insane_36_probe_cpu_throttle_grace_storm: success=True reward=1.0 turns=20
+
+Seed 44 | lora | worker 05
+[2026-12-13T21:20:46Z] done easy_05_service_target_port: success=True reward=1.0 turns=12
+[2026-12-13T21:37:24Z] done mid_08_bad_secret_key: success=False reward=0.0 turns=70
+[2026-12-13T21:51:08Z] done hard_06_canary_selector_trap: success=False reward=0.0 turns=70
+[2026-12-13T21:55:45Z] done insane_04_split_brain_services: success=True reward=1.0 turns=23
+[2026-12-13T22:11:36Z] done insane_37_secret_optional_subpath_exec_probe: success=False reward=0.0 turns=38
+
+Seed 44 | lora | worker 06
+[2026-12-13T21:21:56Z] done mid_01_oom: success=True reward=1.0 turns=21
+[2026-12-13T21:23:25Z] done mid_09_replicas_zero: success=True reward=1.0 turns=6
+[2026-12-13T21:28:54Z] done hard_07_pvc_pending: success=True reward=1.0 turns=22
+[2026-12-13T21:36:40Z] done insane_05_cascading_quota_oom_probe: success=True reward=1.0 turns=55
+[2026-12-13T21:47:13Z] done insane_38_volume_mount_shadow_port_name: success=False reward=0.0 turns=35
+
+Seed 44 | lora | worker 07
+[2026-12-13T21:20:56Z] done mid_02_probe_path: success=True reward=1.0 turns=5
+[2026-12-13T21:35:53Z] done mid_10_command_args: success=True reward=1.0 turns=64
+[2026-12-13T21:42:43Z] done hard_08_affinity_impossible: success=True reward=1.0 turns=33
+[2026-12-13T21:54:49Z] done insane_31_limitrange_quota_pdb_oom_cascade: success=False reward=0.0 turns=37
+[2026-12-13T22:07:57Z] done insane_39_init_sidecar_upstream_chain: success=False reward=0.0 turns=52
+
+Seed 44 | lora | worker 08
+[2026-12-13T21:21:32Z] done mid_03_readiness_only: success=True reward=1.0 turns=6
+[2026-12-13T21:25:09Z] done hard_01_port_and_probe: success=True reward=1.0 turns=13
+[2026-12-13T21:26:42Z] done hard_09_quota_starvation: success=True reward=1.0 turns=6
+[2026-12-13T21:35:27Z] done insane_32_pss_readonly_nonroot_port80: success=False reward=0.0 turns=43
+[2026-12-13T21:49:40Z] done insane_40_full_stack_release_cascade: success=False reward=0.0 turns=42
